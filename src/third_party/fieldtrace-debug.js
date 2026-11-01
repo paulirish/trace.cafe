@@ -90,26 +90,22 @@
 
   // src/collect/entry-debug.js
   async function viewFT(viewerUrl = "https://trace.cafe/viewonly.html") {
-    let cafeOpen = false;
-    let win = null;
-    let payload = null;
-    window.addEventListener("message", function onMsg(e) {
-      if (e.data === "CAFEOPEN" && e.source === win) {
-        window.removeEventListener("message", onMsg);
-        cafeOpen = true;
-        if (payload) win?.postMessage({ msg: "VIEW", data: payload }, "*");
-      }
-    });
-    win = window.open(viewerUrl, "_blank");
-    const ft = await finish();
+    const win = window.open(viewerUrl, "_blank");
     if (!win) {
+      const ft2 = await finish();
       console.warn("Popup blocked. Run `copy(await stopFT())` and paste into", viewerUrl);
-      return ft;
+      return ft2;
     }
-    payload = JSON.stringify(ft);
-    if (cafeOpen) {
-      win.postMessage({ msg: "VIEW", data: payload }, "*");
-    }
+    const cafeReady = new Promise((resolve) => {
+      window.addEventListener("message", function onMsg(e) {
+        if (e.data === "CAFEOPEN" && e.source === win) {
+          window.removeEventListener("message", onMsg);
+          resolve(void 0);
+        }
+      });
+    });
+    const [ft] = await Promise.all([finish(), cafeReady]);
+    win.postMessage({ msg: "VIEW", data: ft }, new URL(viewerUrl).origin);
     return ft;
   }
   globalThis.FieldTrace = { finish, toGzipBuffer, viewFT };

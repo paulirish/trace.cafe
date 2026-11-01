@@ -180,6 +180,30 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
+  await t.test('viewonly: postMessage TRACE with raw object', async () => {
+    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/view/`);
+
+    const postMessagePromise = page.evaluate(() => {
+      return new Promise(resolve => {
+        window.addEventListener('message', e => {
+          if (e.data?.msg === 'UPLOADCOMPLETE') resolve(true);
+        });
+      });
+    });
+
+    await page.evaluate(traceObj => {
+      window.postMessage({ msg: 'TRACE', data: traceObj }, '*');
+    }, JSON.parse(sampleTrace));
+
+    const msgReceived = await postMessagePromise;
+    assert.equal(msgReceived, true);
+
+    const isViewing = await page.evaluate(() => document.documentElement.classList.contains('state--viewing'));
+    assert.equal(isViewing, true);
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
   await t.test('viewonly: clipboard paste', async () => {
     const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
 

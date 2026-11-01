@@ -21,9 +21,9 @@ const iframeReady = new Promise(resolve => {
 
 
 /**
- * @param {string} traceContent
+ * @param {string | ArrayBuffer | Blob | Record<string, any>} traceInput
  */
-async function displayTrace(traceContent) {
+async function displayTrace(traceInput) {
   document.documentElement.className = 'state--viewing';
 
   // Create and show the progress dialog
@@ -31,11 +31,17 @@ async function displayTrace(traceContent) {
   document.body.appendChild(dialog);
   dialog.showModal();
 
+  if (traceInput instanceof Blob) {
+    traceInput = await traceInput.arrayBuffer();
+  }
+  if (traceInput instanceof ArrayBuffer) {
+    traceInput = await arrayBufferToString(traceInput);
+  }
 
-  let parsed = JSON.parse(traceContent);
+  let parsed = typeof traceInput === 'string' ? JSON.parse(traceInput) : traceInput;
   if (Array.isArray(parsed.entries)) {
     console.log('Received fieldtrace: ', parsed);
-    const mainUrl = parsed.entries.filter(e => e.entryType === 'navigation')?.at(-1).name;
+    const mainUrl = parsed.entries.filter(/** @param {{entryType?: string, name?: string}} e */ e => e.entryType === 'navigation')?.at(-1)?.name;
     const origin = URL.parse(mainUrl)?.origin?.replace('https://','').replace('http://','').replace('www.','');
     if (origin) {
       document.title = `${origin} | fieldtrace`;
@@ -73,7 +79,7 @@ async function readParams() {
   const fieldTrace = url?.searchParams.get('fieldtrace');
   if (!fieldTrace) return;
 
-  await fetch(fieldTrace).then(r => r.text()).then(displayTrace);
+  await fetch(fieldTrace).then(r => r.arrayBuffer()).then(displayTrace);
 }
 
 /**
@@ -84,11 +90,7 @@ async function handleFile(fileList) {
   if (fileList.length !== 1) {
     throw console.error('Can only upload 1 trace at a time');
   }
-  const fileItem = fileList[0];
-
-  const traceBuffer = await fileItem.arrayBuffer();
-  const traceContent = await arrayBufferToString(traceBuffer);
-  displayTrace(traceContent);
+  await displayTrace(fileList[0]);
 }
 
 $('.toolbar-button--home').addEventListener('click', e => {
@@ -137,6 +139,7 @@ window.addEventListener('message', async e => {
       e.source?.postMessage('PONG', {targetOrigin: e.origin});
       break;
     case 'VIEW':
+    case 'TRACE':
       await displayTrace(data);
       e.source?.postMessage({msg: 'UPLOADCOMPLETE'}, {targetOrigin: e.origin});
       break;

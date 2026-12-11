@@ -1377,7 +1377,7 @@ function innerConstructNetworkRequest(entry, requestId) {
     // <frame> loading
     other: "other"
   };
-  const sendReq = makeTraceEvent("ResourceSendRequest", {
+  const sendReq = makeTraceEvent(Types.Events.Name.RESOURCE_SEND_REQUEST, {
     ...baseNetworkEvt,
     ts: toMicrosec(entry.startTime) || \u03BCs(1),
     args: {
@@ -1413,7 +1413,7 @@ function innerConstructNetworkRequest(entry, requestId) {
   });
   const requestStartMs = Math.max(entry.startTime, entry.requestStart);
   const responseStartMs = Math.max(entry.startTime, entry.responseStart);
-  const receiveResp = makeTraceEvent("ResourceReceiveResponse", {
+  const receiveResp = makeTraceEvent(Types.Events.Name.RESOURCE_RECEIVE_RESPONSE, {
     ...baseNetworkEvt,
     ts: toMicrosec(responseStartMs) || \u03BCs(1),
     args: {
@@ -1509,7 +1509,7 @@ function innerConstructNetworkRequest(entry, requestId) {
     // For resource-timing, I have no reason to think these two values aren't identical.
     Math.max(entry.responseEnd, entry.startTime + entry.duration)
   );
-  const resFinish = makeTraceEvent("ResourceFinish", {
+  const resFinish = makeTraceEvent(Types.Events.Name.RESOURCE_FINISH, {
     ...baseNetworkEvt,
     // This .ts controls the right whisker. We _could_ use onload handlers to find where they land. But.. eh.
     ts: toMicrosec(responseEndMs) || \u03BCs(1),
@@ -1590,6 +1590,7 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameFirstUIEvent} */
         "AnimationFrame::FirstUIEvent",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_INSTANT,
           ts: toMicrosec(entry.firstUIEventTimestamp)
         }
@@ -1660,6 +1661,7 @@ function innerHandleLoAF(entry) {
           /** @type {LoafEvents.Name.AnimationFrameScriptCompile} */
           "AnimationFrame::Script::Compile"
         ),
+        id2: { local: animationFrameId },
         ph: Types.Events.Phase.ASYNC_NESTABLE_START,
         ts: toMicrosec(script.startTime),
         args: {
@@ -1683,6 +1685,7 @@ function innerHandleLoAF(entry) {
           /** @type {LoafEvents.Name.AnimationFrameScriptCompile} */
           "AnimationFrame::Script::Compile"
         ),
+        id2: { local: animationFrameId },
         ph: Types.Events.Phase.ASYNC_NESTABLE_END,
         ts: toMicrosec(script.executionStart)
       });
@@ -1692,6 +1695,7 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameScriptExecute} */
         "AnimationFrame::Script::Execute",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_START,
           ts: toMicrosec(script.startTime),
           args: {
@@ -1716,6 +1720,7 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameScriptExecute} */
         "AnimationFrame::Script::Execute",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_END,
           ts: toMicrosec(script.startTime + script.duration)
         }
@@ -1768,6 +1773,7 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameStyleAndLayout} */
         "AnimationFrame::StyleAndLayout",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_START,
           ts: toMicrosec(start)
         }
@@ -1778,8 +1784,9 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameStyleAndLayout} */
         "AnimationFrame::StyleAndLayout",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_END,
-          ts: toMicrosec(endMs - start)
+          ts: toMicrosec(start + duration)
         }
       )
     );
@@ -1830,6 +1837,7 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameRender} */
         "AnimationFrame::Render",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_START,
           ts: toMicrosec(beginMainFrameStart)
         }
@@ -1840,8 +1848,9 @@ function innerHandleLoAF(entry) {
         /** @type {LoafEvents.Name.AnimationFrameRender} */
         "AnimationFrame::Render",
         {
+          id2: { local: animationFrameId },
           ph: Types.Events.Phase.ASYNC_NESTABLE_END,
-          ts: toMicrosec(beginMainFrameDuration)
+          ts: toMicrosec(endMs)
         }
       )
     );
@@ -1862,7 +1871,7 @@ function enhanceWithSources(fieldTrace) {
         data: {
           frame: (
             /** @type {Page.FrameId} */
-            source.frameId || "_frameid_"
+            source.frameId || frameData.frame
           ),
           frameType: source.frameType,
           url: source.url,
@@ -2141,7 +2150,7 @@ function handleNavigation(entry) {
     })
   );
   currentTrace.push(
-    makeTraceEvent("EventDispatch", {
+    makeTraceEvent(Types.Events.Name.EVENT_DISPATCH, {
       ts: toMicrosec(entry.loadEventStart),
       dur: toMicrosec(entry.loadEventEnd - entry.loadEventStart),
       args: {
@@ -2152,7 +2161,7 @@ function handleNavigation(entry) {
     })
   );
   currentTrace.push(
-    makeTraceEvent("EventDispatch", {
+    makeTraceEvent(Types.Events.Name.EVENT_DISPATCH, {
       ts: toMicrosec(entry.unloadEventStart),
       dur: toMicrosec(entry.unloadEventEnd - entry.unloadEventStart),
       args: {
@@ -2163,7 +2172,7 @@ function handleNavigation(entry) {
     })
   );
   currentTrace.push(
-    makeTraceEvent("EventDispatch", {
+    makeTraceEvent(Types.Events.Name.EVENT_DISPATCH, {
       ts: toMicrosec(entry.domContentLoadedEventStart),
       dur: toMicrosec(entry.domContentLoadedEventEnd - entry.domContentLoadedEventStart),
       args: {
@@ -2600,7 +2609,7 @@ function collectTrace(fieldTrace, options = {}) {
     if (ret !== 0) return ret;
     const aI = preferredSortOrderByName.indexOf(a.name);
     const bI = preferredSortOrderByName.indexOf(b.name);
-    return aI - bI;
+    return (aI === -1 ? preferredSortOrderByName.length : aI) - (bI === -1 ? preferredSortOrderByName.length : bI);
   });
   return { metadata, traceEvents: currentTrace };
 }

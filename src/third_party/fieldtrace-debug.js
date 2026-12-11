@@ -89,7 +89,7 @@
   }
 
   // src/collect/entry-debug.js
-  async function viewFT(viewerUrl = "https://trace.cafe/viewonly.html") {
+  async function viewFT(viewerUrl = "https://trace.cafe/view/") {
     const win = window.open(viewerUrl, "_blank");
     if (!win) {
       const ft2 = await finish();

@@ -23,6 +23,11 @@ const sampleTrace = JSON.stringify({
 
 const sampleTraceGz = zlib.gzipSync(Buffer.from(sampleTrace));
 
+// firebase.json carries line comments, which JSON.parse rejects
+const { rewrites } = JSON.parse(
+  fs.readFileSync('firebase.json', 'utf-8').replace(/^\s*\/\/.*$/gm, '')
+).hosting;
+
 function createServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -35,13 +40,11 @@ function createServer() {
       return;
     }
 
-    let filePath;
-    if (pathname.startsWith('/viewonly') || pathname.startsWith('/view')) {
-      filePath = 'dist/viewonly.html';
-    } else if (pathname === '/' || pathname.startsWith('/t/')) {
-      filePath = 'dist/index.html';
-    } else {
-      filePath = path.join('dist', pathname);
+    // Resolve paths like Firebase Hosting: static files first, then rewrites
+    let filePath = path.join('dist', pathname);
+    if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) {
+      const rewrite = rewrites.find(r => path.posix.matchesGlob(pathname, r.source));
+      if (rewrite) filePath = path.join('dist', rewrite.destination);
     }
 
     fs.readFile(filePath, (err, data) => {
@@ -151,7 +154,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   // --- viewonly.html tests ---
 
   await t.test('viewonly: postMessage VIEW', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly`);
+    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
 
     const postMessagePromise = page.evaluate(() => {
       return new Promise(resolve => {
@@ -178,7 +181,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   });
 
   await t.test('viewonly: clipboard paste', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly`);
+    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
 
     await page.evaluate(trace => {
       const dataTransfer = new DataTransfer();
@@ -198,7 +201,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   });
 
   await t.test('viewonly: file input (.json.gz)', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly`);
+    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
 
     await page.setInputFiles('input#fileinput', {
       name: 'trace.json.gz',
@@ -209,6 +212,43 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
     const iframeSrc = await page.locator('iframe#ifr-dt').getAttribute('src');
     assert.ok(iframeSrc?.includes('trace_app.html'));
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
+  for (const viewPath of ['/view', '/view/']) {
+    await t.test(`viewonly: served at ${viewPath}`, async () => {
+      const { page, pageErrors } = await openTestPage(browser, `${baseUrl}${viewPath}`);
+
+      await page.setInputFiles('input#fileinput', {
+        name: 'trace.json.gz',
+        mimeType: 'application/x-gzip',
+        buffer: sampleTraceGz,
+      });
+
+      await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
+      assert.deepEqual(pageErrors, []);
+      await page.close();
+    });
+  }
+
+  await t.test('viewonly: home button returns to the landing state', async () => {
+    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
+
+    await page.setInputFiles('input#fileinput', {
+      name: 'trace.json.gz',
+      mimeType: 'application/x-gzip',
+      buffer: sampleTraceGz,
+    });
+    await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
+
+    const [response] = await Promise.all([
+      page.waitForNavigation(),
+      page.click('.toolbar-button--home'),
+    ]);
+
+    assert.equal(response?.status(), 200);
+    assert.equal(await page.locator('input#fileinput').count(), 1);
     assert.deepEqual(pageErrors, []);
     await page.close();
   });

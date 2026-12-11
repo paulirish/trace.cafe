@@ -44,6 +44,10 @@
         "destination": "/index.html"
       },
       {
+        "source": "/view{,/**}",
+        "destination": "/viewonly.html"
+      },
+      {
         "source": "**/t/**",
         "destination": "/index.html"
       }

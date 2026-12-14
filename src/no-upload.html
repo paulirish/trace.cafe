@@ -7,7 +7,7 @@
     <div class="tabbed-pane-header">
       <a class="tabbed-pane-header-tab" href="/">☕ trace.cafe</a>
       <a class="tabbed-pane-header-tab" href="/fieldtrace/">🌱 fieldtrace</a>
-      <div class="tabbed-pane-header-tab tabbed-pane-header-tab--right selected">no upload</div>
+      <div class="tabbed-pane-header-tab tabbed-pane-header-tab--right selected" aria-label="no upload" title="View trace locally without uploading"><s>upload</s></div>
     </div>
     <h1><a href="/no-upload/"><span class="emoji">☕</span> trace.cafe <span class="heading-note">· no upload</span></a></h1>
     <ol class="intro-steps">
@@ -17,21 +17,19 @@
     </ol>
 
     <div class="local-extras">
-      <details class="postmessage-docs">
-        <summary>Opening traces programmatically via <code>postMessage</code></summary>
+      <section class="postmessage-docs" data-syntax-theme="github">
+        <h2>Opening traces via <code>postMessage</code></h2>
         <p>
-          Open <code>https://trace.cafe/no-upload/</code> as a popup (or iframe), wait for the <code>'CAFEOPEN'</code> message, then send your trace payload.
-          Accepted <code>data</code> types: JSON string, parsed trace/fieldtrace object, <code>ArrayBuffer</code> (raw or gzip), or <code>Blob</code>.
-          Both <code>msg: 'VIEW'</code> and <code>msg: 'TRACE'</code> are supported; the viewer replies with <code>{msg: 'UPLOADCOMPLETE'}</code> once loaded (and responds to <code>'PING'</code> with <code>'PONG'</code>).
+          Open this page as a popup or iframe, wait for <code>'CAFEOPEN'</code>, then send your trace as a JSON string, object, <code>ArrayBuffer</code> (raw or gzip), or <code>Blob</code> (<a href="https://github.com/paulirish/trace.cafe/pull/24" target="_blank" rel="noopener noreferrer">more details</a>).
         </p>
-        <pre><code>const win = window.open('https://trace.cafe/no-upload/', '_blank');
+        <pre><code class="language-javascript">const win = window.open('https://trace.cafe/no-upload/', '_blank');
 window.addEventListener('message', function onReady(e) {
   if (e.data === 'CAFEOPEN' &amp;&amp; e.source === win) {
     window.removeEventListener('message', onReady);
-    win.postMessage({msg: 'VIEW', data: traceJsonOrObj}, 'https://trace.cafe');
+    win.postMessage({msg: 'VIEW', data: traceData}, 'https://trace.cafe');
   }
 });</code></pre>
-      </details>
+      </section>
       <div class="local-utility-row">
         <span>Need a shareable URL? <a href="/">Upload on trace.cafe</a>.</span>
         <a href="https://github.com/paulirish/trace.cafe" target="_blank" rel="noopener noreferrer">github repo</a>

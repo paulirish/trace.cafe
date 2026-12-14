@@ -54,7 +54,7 @@ ${code}
 
  }
 
- const createNoUploadTemplate = (bodyPath, faviconEmoji) => ({attributes, files, title}) => {
+ const createNoUploadTemplate = (bodyPath, faviconEmoji, extraCssPaths = []) => ({attributes, files, title}) => {
   const scripts = (files.js || [])
     .map(({code}) => {
       const attrs = makeHtmlAttributes(attributes.script);
@@ -65,6 +65,8 @@ ${code}
     })
     .join('\n');
 
+  const extraCss = extraCssPaths.map(p => readFileSync(p, 'utf-8')).join('\n');
+
   return `
 <!doctype html>
 <html lang=en class="state--landing" no-upload>
@@ -73,6 +75,7 @@ ${code}
     <title>${title}</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>${faviconEmoji}</text></svg>">
     <style>
+      ${extraCss}
       ${readFileSync('./src/style.css', 'utf-8')}
     </style>
   </head>
@@ -83,7 +86,24 @@ ${code}
 </html>`;
  };
 
- const plugins = [
+const inlineMicrolighterJsGrammar = {
+  name: 'inline-microlighter-js-grammar',
+  transform(code, id) {
+    if (!id.endsWith('microlighter/dist/grammar-dependencies.js')) return null;
+    return {
+      code:
+        `import __jsGrammar from './grammars/javascript.js';\n` +
+        code.replace(
+          'import(`./grammars/${language}.js`)',
+          'Promise.resolve({default: language === "javascript" ? __jsGrammar : null})',
+        ),
+      map: {mappings: ''},
+    };
+  },
+};
+
+const plugins = [
+  inlineMicrolighterJsGrammar,
   nodeResolve({browser: true}),
   {
     // For bundlebuddy
@@ -160,7 +180,7 @@ export default [{
   plugins: [
     ...plugins,
     html({
-      template: createNoUploadTemplate('./src/no-upload.html', '☕'),
+      template: createNoUploadTemplate('./src/no-upload.html', '☕', ['./node_modules/microlighter/dist/themes/github.css']),
       fileName: 'no-upload.html',
       title: 'no upload | trace.cafe',
     }),

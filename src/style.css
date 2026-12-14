@@ -368,6 +368,12 @@ button#run-demo:hover {
   border-color: var(--sys-color-primary);
 }
 
+button#run-demo[data-captured="true"] {
+  background: #137333;
+  border-color: #137333;
+  color: #fff;
+}
+
 .viewonly-utility-row {
   display: flex;
   align-items: baseline;

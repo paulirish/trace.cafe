@@ -282,7 +282,10 @@ function discardDemoRecorder() {
   void recorder.profiler?.stop();
 }
 
-async function runDemoCapture() {
+/**
+ * @param {HTMLButtonElement} btn
+ */
+async function runDemoCapture(btn) {
   const recorder = startDemoRecorder();
   activeDemoRecorder = undefined;
 
@@ -341,6 +344,12 @@ async function runDemoCapture() {
   recorder.obs.disconnect();
 
   const fieldTrace = JSON.parse(JSON.stringify({entries: Array.from(new Set(recorder.entries)), profile}));
+
+  // Pause briefly after stopping capture so the user sees completion before switching views
+  btn.dataset.captured = 'true';
+  btn.textContent = `✓ Captured ${fieldTrace.entries.length} entries — opening in DevTools…`;
+  await wait(650);
+
   await displayTrace(fieldTrace);
 }
 
@@ -355,10 +364,11 @@ demoBtn?.addEventListener('click', async e => {
   const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
   const origText = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Capturing…';
+  btn.textContent = 'Capturing click, JS & network…';
   try {
-    await runDemoCapture();
+    await runDemoCapture(btn);
   } finally {
+    delete btn.dataset.captured;
     btn.disabled = false;
     btn.textContent = origText;
   }

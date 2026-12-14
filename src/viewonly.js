@@ -102,15 +102,23 @@ setupDragAndDrop(handleFile);
 readParams(); // Handle permalinks and load stuff
 setupFileInput(handleFile);
 
+/** @type {number | undefined} */
+let copyResetTimer;
+
 $('#copy-collector')?.addEventListener('click', async e => {
   const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
-  const code = await fetch('./fieldtrace-debug.js').then(r => r.text());
+  const res = await fetch('./fieldtrace-debug.js');
+  if (!res.ok) throw new Error(`Failed to fetch fieldtrace-debug.js (${res.status})`);
+  const code = await res.text();
   await navigator.clipboard.writeText(code);
-  const orig = btn.textContent;
-  btn.textContent = 'Copied! Paste in Console, then run viewFT()';
-  setTimeout(() => {
-    btn.textContent = orig;
-  }, 3000);
+
+  btn.dataset.copied = 'true';
+  btn.textContent = '✓ Copied to clipboard';
+  clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => {
+    delete btn.dataset.copied;
+    btn.textContent = 'Copy DevTools snippet';
+  }, 2500);
 });
 
 

@@ -5,14 +5,32 @@
 <main>
   <div class="landing-ui">
     <h1><span class="emoji">🌱</span> view a fieldtrace</h1>
-    <ol class="intro-steps">
-      <li>Drag-and-drop a .fieldtrace, <button id="selectfile">select a file</button>, or paste the JSON.</li>
-      <li>We'll convert it to a proper trace on the fly
-      <li>Then we'll render in it DevTools Perf panel</li>
-    </ol>
-    <p class="collect-hint">
-      Recording from a page? <button id="copy-collector">Copy DevTools console snippet</button>, paste it in Console, then run <code>viewFT()</code>.
+    <p class="viewonly-subtitle">
+      Converts <code>.fieldtrace</code> files on the fly in DevTools Performance panel — nothing is uploaded.
     </p>
+
+    <section class="viewonly-card viewonly-drop">
+      <p>
+        Drag-and-drop a <code>.fieldtrace</code> / <code>.json.gz</code>, <button id="selectfile" type="button">select a file</button>, or paste the JSON.
+      </p>
+    </section>
+
+    <section class="viewonly-card viewonly-collect">
+      <h2>Record from a live page</h2>
+      <div class="collect-action">
+        <button id="copy-collector" type="button">Copy DevTools snippet</button>
+      </div>
+      <ol class="collect-steps">
+        <li>Paste into the page’s DevTools <strong>Console</strong> (the earlier, the better).</li>
+        <li>Load or interact with the page, then click <strong>View FieldTrace</strong> or run <code>viewFT()</code>.</li>
+      </ol>
+      <details class="collect-advanced">
+        <summary>Want full page load &amp; JS call stacks?</summary>
+        <p>
+          In DevTools Local Overrides you can add the <code>Document-Policy: js-profiling</code> response header for call stacks and inject the snippet into <code>&lt;head&gt;</code> to capture initial load. See the <a href="https://github.com/paulirish/fieldtrace#readme" target="_blank" rel="noopener noreferrer">fieldtrace README</a> for setup details.
+        </p>
+      </details>
+    </section>
   </div>
 </main>
 

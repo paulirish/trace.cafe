@@ -89,7 +89,10 @@
   }
 
   // src/collect/entry-debug.js
+  var uiHost;
   async function viewFT(viewerUrl = "https://trace.cafe/view/") {
+    uiHost?.remove();
+    uiHost = void 0;
     const win = window.open(viewerUrl, "_blank");
     if (!win) {
       const ft2 = await finish();
@@ -107,6 +110,36 @@
     const [ft] = await Promise.all([finish(), cafeReady]);
     win.postMessage({ msg: "VIEW", data: JSON.parse(JSON.stringify(ft)) }, new URL(viewerUrl).origin);
     return ft;
+  }
+  function mountViewButton() {
+    if (uiHost || !document.body) return;
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;";
+    const shadow = host.attachShadow({ mode: "open" });
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "\u{1F331} View FieldTrace";
+    btn.style.cssText = [
+      "font:600 13px/1 system-ui,sans-serif",
+      "padding:9px 14px",
+      "border-radius:999px",
+      "border:1px solid rgba(0,0,0,0.12)",
+      "background:#fff",
+      "color:#202124",
+      "box-shadow:0 2px 10px rgba(0,0,0,0.18)",
+      "cursor:pointer"
+    ].join(";");
+    btn.addEventListener("click", () => {
+      void viewFT();
+    });
+    shadow.appendChild(btn);
+    document.body.appendChild(host);
+    uiHost = host;
+  }
+  if (document.body) {
+    mountViewButton();
+  } else {
+    document.addEventListener("DOMContentLoaded", mountViewButton, { once: true });
   }
   globalThis.FieldTrace = { finish, toGzipBuffer, viewFT };
   globalThis.stopFT = finish;

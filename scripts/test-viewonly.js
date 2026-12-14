@@ -266,7 +266,10 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.click('#run-demo');
     await page.click('#run-demo');
     await page.click('#finish-demo');
-    await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
+    await page.waitForFunction(() =>
+      document.documentElement.classList.contains('state--viewing') &&
+      Boolean(document.querySelector('iframe#ifr-dt')?.getAttribute('src')?.includes('trace_app.html'))
+    );
 
     const iframeSrc = await page.locator('iframe#ifr-dt').getAttribute('src');
     assert.ok(iframeSrc?.includes('trace_app.html'));

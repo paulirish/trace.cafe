@@ -292,6 +292,38 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
+  await t.test('fieldtrace: hovering the demo button while the capture finishes starts no new recorder', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
+    // Count PerformanceObservers that are observing and not yet disconnected
+    await page.evaluate(() => {
+      window.liveObservers = 0;
+      const Base = window.PerformanceObserver;
+      window.PerformanceObserver = class extends Base {
+        observe(options) {
+          if (!this.live) window.liveObservers++;
+          this.live = true;
+          super.observe(options);
+        }
+        disconnect() {
+          if (this.live) window.liveObservers--;
+          this.live = false;
+          super.disconnect();
+        }
+      };
+    });
+
+    await page.click('#run-demo');
+    await page.click('#finish-demo');
+    assert.equal(await page.locator('#run-demo').isDisabled(), true);
+    await page.hover('#run-demo', {force: true});
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => document.querySelector('iframe#ifr-dt')?.getAttribute('src')?.includes('trace_app.html'));
+
+    assert.equal(await page.evaluate(() => window.liveObservers), 0);
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
   await t.test('fieldtrace: home button returns to /fieldtrace/ landing state', async () => {
     const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
 

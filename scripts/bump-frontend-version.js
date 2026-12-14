@@ -24,7 +24,6 @@ export async function main() {
   const declaration = `const chromiumHashVer = ['${hash}', '${version}'];`;
 
   updateChromiumHashVer('./src/app.js', declaration);
-  updateChromiumHashVer('./src/viewonly.js', declaration);
 
   console.log('Whats new in this version: ➡️', `https://chromium.googlesource.com/devtools/devtools-frontend/+log/${devtoolsHash}`);
 

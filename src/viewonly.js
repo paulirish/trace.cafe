@@ -151,29 +151,62 @@ function parseTraceEvents(ms) {
 }
 
 /**
- * Forces style recalculation and layout so rendering work shows up in LoAF.
+ * Appends a substantial invisible DOM tree with non-trivial CSS selectors so LoAF captures
+ * both forced style/layout (`forcedStyleAndLayoutDuration`) inside JS and a chunky
+ * end-of-frame rendering pass (`styleAndLayoutStart` → Recalculate Style, Layout, Paint).
+ * @param {number} [count]
+ * @returns {HTMLDivElement}
  */
-function triggerDemoLayout() {
-  const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;top:-9999px;left:0;width:320px;';
-  for (let i = 0; i < 200; i++) {
-    const row = document.createElement('div');
-    row.textContent = `item ${i}`;
-    row.style.padding = `${(i % 5) + 1}px`;
-    box.appendChild(row);
+function mountDemoDomWorkload(count = 5500) {
+  const container = document.createElement('div');
+  container.className = 'demo-layout-workload';
+  container.style.cssText = [
+    'position:fixed',
+    'inset:0',
+    'opacity:0',
+    'pointer-events:none',
+    'overflow:hidden',
+    'display:grid',
+    'grid-template-columns:repeat(8,minmax(0,1fr))',
+    'gap:4px',
+  ].join(';');
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .demo-layout-workload .card:nth-child(odd) { padding: 6px 8px; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .demo-layout-workload .card:nth-child(even) { padding: 4px 10px; border: 1px solid #ccc; }
+    .demo-layout-workload .card:not(:last-child) > span:first-child { font-weight: 600; display: inline-block; }
+    .demo-layout-workload .card > span:nth-of-type(2) { display: flex; justify-content: space-between; }
+    .demo-layout-workload.expanded .card { padding: 9px 12px; letter-spacing: 0.02em; }
+  `;
+  container.appendChild(style);
+
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const title = document.createElement('span');
+    title.textContent = `Node ${i}`;
+    const meta = document.createElement('span');
+    meta.textContent = `${(i * 17) % 997}ms`;
+    card.append(title, meta);
+    frag.appendChild(card);
   }
-  document.body.appendChild(box);
-  let totalHeight = 0;
-  for (let i = 0; i < 12; i++) {
-    box.style.width = `${260 + i * 10}px`;
-    totalHeight += box.offsetHeight;
-  }
-  box.remove();
-  return totalHeight;
+  container.appendChild(frag);
+  document.body.appendChild(container);
+
+  // Trigger one forced style+layout inside JS (shows as forcedStyleAndLayoutDuration),
+  // then dirty the tree again so the frame's own styleAndLayoutStart render pass is large too.
+  void container.offsetHeight;
+  container.classList.add('expanded');
+  return container;
 }
 
 function hydrateDemoScene() {
-  return parseTraceEvents(55) + triggerDemoLayout();
+  parseTraceEvents(40);
+  const workload = mountDemoDomWorkload(5500);
+  // Clean up on the following frame after style recalc + layout + paint completes
+  requestAnimationFrame(() => requestAnimationFrame(() => workload.remove()));
 }
 
 /** @param {string} rawMap */
@@ -211,7 +244,9 @@ function indexDemoBundle(scriptText) {
 /** @param {number} count */
 function renderDemoSummary(count) {
   const start = performance.now();
-  const res = parseTraceEvents(50) + triggerDemoLayout() + count;
+  const res = parseTraceEvents(45) + count;
+  const workload = mountDemoDomWorkload();
+  requestAnimationFrame(() => requestAnimationFrame(() => workload.remove()));
   performance.measure('demo:render-summary', {start, end: performance.now()});
   return res;
 }

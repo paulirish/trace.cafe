@@ -121,7 +121,7 @@ $('#copy-collector')?.addEventListener('click', async e => {
 });
 
 /**
- * Named helpers so the captured JS Self-Profiling flamechart has clear, readable frames.
+ * Deep named call stacks so the JS Self-Profiling flamechart has realistic depth.
  * @param {number} durationMs
  */
 function computeDemoChecksums(durationMs) {
@@ -133,6 +133,21 @@ function computeDemoChecksums(durationMs) {
     }
   }
   return acc;
+}
+
+/** @param {number} ms */
+function layoutFlameRows(ms) {
+  return computeDemoChecksums(ms);
+}
+
+/** @param {number} ms */
+function buildFlameHierarchy(ms) {
+  return layoutFlameRows(ms * 0.5) + computeDemoChecksums(ms * 0.5);
+}
+
+/** @param {number} ms */
+function parseTraceEvents(ms) {
+  return buildFlameHierarchy(ms);
 }
 
 /**
@@ -157,36 +172,46 @@ function triggerDemoLayout() {
   return totalHeight;
 }
 
-function analyzeTraceConfig() {
-  return computeDemoChecksums(55) + triggerDemoLayout();
+function hydrateDemoScene() {
+  return parseTraceEvents(55) + triggerDemoLayout();
+}
+
+/** @param {string} rawMap */
+function decodeVlqMappings(rawMap) {
+  const parsed = JSON.parse(rawMap);
+  const sourcesCount = Array.isArray(parsed.sources) ? parsed.sources.length : 0;
+  return sourcesCount + buildFlameHierarchy(28);
 }
 
 /** @param {string} rawMap */
 function parseDemoSourceMap(rawMap) {
   const start = performance.now();
-  const parsed = JSON.parse(rawMap);
-  const sourcesCount = Array.isArray(parsed.sources) ? parsed.sources.length : 0;
-  const work = computeDemoChecksums(30);
+  const result = decodeVlqMappings(rawMap);
   performance.measure('demo:parse-sourcemap', {start, end: performance.now()});
-  return sourcesCount + work;
+  return result;
+}
+
+/** @param {string} scriptText */
+function tokenizeBundleSource(scriptText) {
+  let hash = 0;
+  for (let i = 0; i < scriptText.length; i++) {
+    hash = (hash * 33 + scriptText.charCodeAt(i)) | 0;
+  }
+  return hash + parseTraceEvents(32);
 }
 
 /** @param {string} scriptText */
 function indexDemoBundle(scriptText) {
   const start = performance.now();
-  let hash = 0;
-  for (let i = 0; i < scriptText.length; i++) {
-    hash = (hash * 33 + scriptText.charCodeAt(i)) | 0;
-  }
-  const work = computeDemoChecksums(35);
+  const result = tokenizeBundleSource(scriptText);
   performance.measure('demo:index-bundle', {start, end: performance.now()});
-  return hash + work;
+  return result;
 }
 
 /** @param {number} count */
 function renderDemoSummary(count) {
   const start = performance.now();
-  const res = computeDemoChecksums(55) + triggerDemoLayout() + count;
+  const res = parseTraceEvents(50) + triggerDemoLayout() + count;
   performance.measure('demo:render-summary', {start, end: performance.now()});
   return res;
 }
@@ -218,8 +243,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeDemoRecorder;
 
 /**
- * Start observing + JS self-profiling. Calling on pointerdown warms the profiler
- * before the click handler runs so the click's Long Task gets full call stacks.
+ * Start observing + JS self-profiling. Warming on mouseenter ensures the profiler
+ * is already collecting samples before the click handler fires.
  * @returns {DemoRecorder}
  */
 function startDemoRecorder() {
@@ -249,6 +274,14 @@ function startDemoRecorder() {
   return activeDemoRecorder;
 }
 
+function discardDemoRecorder() {
+  if (!activeDemoRecorder) return;
+  const recorder = activeDemoRecorder;
+  activeDemoRecorder = undefined;
+  recorder.obs.disconnect();
+  void recorder.profiler?.stop();
+}
+
 async function runDemoCapture() {
   const recorder = startDemoRecorder();
   activeDemoRecorder = undefined;
@@ -256,40 +289,47 @@ async function runDemoCapture() {
   const bust = Date.now();
   performance.mark('demo:start');
 
-  // 1. Synchronous JS + layout work inside the click interaction (EventTiming + LoAF + CPU stacks)
+  // 1. Synchronous JS + layout work inside the click interaction (EventTiming + LoAF + deep CPU stacks)
   const interactionStart = performance.now();
-  analyzeTraceConfig();
+  hydrateDemoScene();
   performance.measure('demo:click-interaction', {start: interactionStart, end: performance.now()});
 
-  // 2. Overlapping, staggered multi-type network waterfall (HTML, CSS, JS, images, source maps)
-  const waterfallStart = performance.now();
-  const tasks = [
+  // 2. Wave 1: parallel cluster of HTML, JS, CSS, and source map requests (realistic waterfall)
+  const wave1Start = performance.now();
+  const [rawMap] = await Promise.all([
+    fetch(`/fieldtrace-convert.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
     fetch(`/?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
     fetch(`/fieldtrace-debug.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    wait(20).then(() => fetch(`/devtools_front_end/ui/legacy/inspectorCommon.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text())),
-    wait(45).then(async () => {
-      const rawMap = await fetch(`/fieldtrace-convert.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text());
-      parseDemoSourceMap(rawMap);
-    }),
-    wait(70).then(() => loadDemoImage(`/devtools_front_end/Images/accelerometer-top.png?demo=${bust}`)),
-    wait(105).then(async () => {
-      const scriptText = await fetch(`/fieldtrace-convert.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text());
-      indexDemoBundle(scriptText);
-    }),
-    wait(140).then(async () => {
-      await loadDemoImage(`/devtools_front_end/Images/search.svg?demo=${bust}`);
-      performance.mark('demo:images-loaded');
-    }),
-    wait(175).then(() => fetch(`/app.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text())),
-    wait(215).then(() => fetch(`/softnav-viewer.html?demo=${bust}`, {cache: 'no-store'}).then(r => r.text())),
-  ];
+    fetch(`/file-namer.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/lhr-storage.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/devtools_front_end/ui/legacy/inspectorCommon.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/devtools_front_end/design_system_tokens.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/viewonly.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+  ]);
+  performance.measure('demo:wave-1-network', {start: wave1Start, end: performance.now()});
 
-  await Promise.all(tasks);
-  performance.measure('demo:network-waterfall', {start: waterfallStart, end: performance.now()});
+  parseDemoSourceMap(rawMap);
 
-  // 3. Final main-thread burst after the waterfall completes (triggers a second LoAF + stacks)
+  // 3. Wave 2: follow-up parallel burst of larger JS, CSS, images, HTML, and source map
+  await wait(20);
+  const wave2Start = performance.now();
+  const [scriptText] = await Promise.all([
+    fetch(`/fieldtrace-convert.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/app.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/app.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/devtools_front_end/application_tokens.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/softnav-viewer.html?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    loadDemoImage(`/devtools_front_end/Images/accelerometer-top.png?demo=${bust}`),
+    loadDemoImage(`/devtools_front_end/Images/search.svg?demo=${bust}`),
+    loadDemoImage(`/devtools_front_end/Images/warning-filled.svg?demo=${bust}`),
+  ]);
+  performance.measure('demo:wave-2-network', {start: wave2Start, end: performance.now()});
+
+  indexDemoBundle(scriptText);
+
+  // 4. Final main-thread burst after both waves settle
   await wait(25);
-  renderDemoSummary(tasks.length);
+  renderDemoSummary(16);
   performance.mark('demo:complete');
   performance.measure('demo:total', 'demo:start', 'demo:complete');
 
@@ -304,9 +344,12 @@ async function runDemoCapture() {
   await displayTrace(fieldTrace);
 }
 
-const demoBtn = $('#run-demo');
-demoBtn?.addEventListener('pointerdown', () => {
+const demoBtn = $('button#run-demo');
+demoBtn?.addEventListener('mouseenter', () => {
   startDemoRecorder();
+});
+demoBtn?.addEventListener('mouseleave', () => {
+  if (!demoBtn.disabled) discardDemoRecorder();
 });
 demoBtn?.addEventListener('click', async e => {
   const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);

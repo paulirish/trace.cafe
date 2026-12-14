@@ -1630,6 +1630,20 @@ function innerHandleLoAF(entry) {
         }
       })
     );
+    const callFrame = {
+      codeType: "JS",
+      lineNumber: 0,
+      columnNumber: script.sourceCharPosition,
+      // This is wrong, but.. might be right if it was minified to 1 line.
+      frame: frameData.frame,
+      functionName: `${script.sourceFunctionName || "(anonymous)"} (loAF script)`,
+      scriptId: (
+        /** @type {Runtime.ScriptId} */
+        "-1"
+      ),
+      // Protocol.Runtime.ScriptId must be a string (DevTools calls scriptId.localeCompare).
+      url: script.sourceURL
+    };
     const profileCall = (
       /** @type {Types.Events.SyntheticProfileCall} */
       {
@@ -1637,17 +1651,7 @@ function innerHandleLoAF(entry) {
         name: "ProfileCall",
         ts: toMicrosec(script.executionStart),
         dur: toMicrosec(scriptDurationMs - compileDurationMs),
-        callFrame: {
-          codeType: "JS",
-          lineNumber: 0,
-          columnNumber: script.sourceCharPosition,
-          // This is wrong, but.. might be right if it was minified to 1 line.
-          frame: frameData.frame,
-          functionName: `${script.sourceFunctionName || "(anonymous)"} (loAF script)`,
-          scriptId: "-1",
-          // Protocol.Runtime.ScriptId must be a string (DevTools calls scriptId.localeCompare).
-          url: script.sourceURL
-        }
+        callFrame
         // nodeId: -1,
         // sampleIndex: -1,
         // profileId: '',
@@ -1859,6 +1863,9 @@ function innerHandleLoAF(entry) {
 }
 
 // src/convert/trace/sources.js
+function isProfileCall(evt) {
+  return evt.name === "ProfileCall" && "callFrame" in evt && typeof evt.callFrame === "object" && evt.callFrame !== null;
+}
 function enhanceWithSources(fieldTrace) {
   const { sources } = fieldTrace;
   if (!sources?.length) return;
@@ -1931,9 +1938,10 @@ function enhanceWithSources(fieldTrace) {
         if (scriptId !== void 0) data.scriptId = String(scriptId);
       }
     }
-    if (evt.name === "ProfileCall" && "callFrame" in evt && evt.callFrame && typeof evt.callFrame === "object" && "scriptId" in evt.callFrame && "url" in evt.callFrame && typeof evt.callFrame.url === "string") {
+    if (isProfileCall(evt)) {
       const scriptId = scriptIdByUrl.get(evt.callFrame.url);
-      if (scriptId !== void 0) evt.callFrame.scriptId = String(scriptId);
+      if (scriptId !== void 0) evt.callFrame.scriptId = /** @type {Runtime.ScriptId} */
+      String(scriptId);
     }
   }
 }
@@ -2080,9 +2088,8 @@ function craftUserTimingForDebugging(entry, trackName, entryName) {
     // Include raw perf entry data for presenting in devtools UI
     ...entry
   };
-  if (entry.entryType === "script") {
-    const loafScript = entry;
-    detail.devtools.tooltipText = `${loafScript.sourceFunctionName} ${loafScript.sourceURL}`;
+  if (entry.entryType === "script" && "sourceFunctionName" in entry && "sourceURL" in entry) {
+    detail.devtools.tooltipText = `${entry.sourceFunctionName} ${entry.sourceURL}`;
   }
   const traceEvent = {
     ...baseEvt,

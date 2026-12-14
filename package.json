@@ -8,7 +8,7 @@
   "scripts": {
     "watch": "mkdir -p dist && INWATCHBUILD=1 rollup --watch -c",
     "build": "mkdir -p dist && rollup -c && cp src/third_party/* dist/",
-    "build:viewonly": "rollup -c --config-filter 1",
+    "build:no-upload": "rollup -c --config-filter 1,2",
     "typecheck": "tsc -p tsconfig.json",
     "serve": "npm run build && firebase serve --port 5002",
     "dev": "npm run serve",
@@ -16,7 +16,7 @@
     "predeploy": "pnpm run build && pnpm test",
     "test-deployment": "node scripts/test-deployment.js",
     "bump": "./scripts/bump-local-version.sh",
-    "test": "node scripts/test-viewonly.js"
+    "test": "node scripts/test-no-upload.js"
   },
   "keywords": [],
   "author": "",

@@ -17,6 +17,14 @@
         "value": "js-profiling"
       }]
     }],
+    // https://firebase.google.com/docs/hosting/full-config#redirects
+    "redirects": [
+      {
+        "source": "/viewonly.html",
+        "destination": "/view/",
+        "type": 301
+      }
+    ],
     // https://firebase.google.com/docs/hosting/full-config#rewrites
     "rewrites": [
       {
@@ -24,8 +32,12 @@
         "destination": "/app.js.map"
       },
       {
-        "source": "**/viewonly.js.map",
-        "destination": "/viewonly.js.map"
+        "source": "**/fieldtrace.js.map",
+        "destination": "/fieldtrace.js.map"
+      },
+      {
+        "source": "**/no-upload.js.map",
+        "destination": "/no-upload.js.map"
       },
       {
         "source": "**/softnav-viewer.html",
@@ -48,8 +60,16 @@
         "destination": "/index.html"
       },
       {
+        "source": "/fieldtrace{,/**}",
+        "destination": "/fieldtrace.html"
+      },
+      {
+        "source": "/no-upload{,/**}",
+        "destination": "/no-upload.html"
+      },
+      {
         "source": "/view{,/**}",
-        "destination": "/viewonly.html"
+        "destination": "/no-upload.html"
       },
       {
         "source": "**/t/**",

@@ -90,7 +90,7 @@
 
   // src/collect/entry-debug.js
   var uiHost;
-  async function viewFT(viewerUrl = "https://trace.cafe/view/") {
+  async function viewFT(viewerUrl = "https://trace.cafe/fieldtrace/") {
     uiHost?.remove();
     uiHost = void 0;
     const win = window.open(viewerUrl, "_blank");

@@ -54,9 +54,9 @@ ${code}
 
  }
 
- const viewonlyTemplate = ({attributes, files, meta, publicPath, title }) => {
+ const createNoUploadTemplate = (bodyPath, faviconEmoji) => ({attributes, files, title}) => {
   const scripts = (files.js || [])
-    .map(({ fileName, code }) => {
+    .map(({code}) => {
       const attrs = makeHtmlAttributes(attributes.script);
       // inline the script. no external scripts
       return `<script ${attrs}>
@@ -67,17 +67,17 @@ ${code}
 
   return `
 <!doctype html>
-<html lang=en class="state--landing" viewonly>
+<html lang=en class="state--landing" no-upload>
   <head>
     <meta charset="utf-8">
     <title>${title}</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>${faviconEmoji}</text></svg>">
     <style>
       ${readFileSync('./src/style.css', 'utf-8')}
     </style>
   </head>
   <body>
-   ${readFileSync('./src/viewonly.html', 'utf-8')}
+   ${readFileSync(bodyPath, 'utf-8')}
    ${scripts}
   </body>
 </html>`;
@@ -134,9 +134,9 @@ export default [{
     }),
   ],
 }, {
-  input: 'src/viewonly.js',
+  input: 'src/fieldtrace.js',
   output: {
-    file: 'dist/viewonly.js',
+    file: 'dist/fieldtrace.js',
     format: 'es',
     sourcemap: true,
   },
@@ -144,10 +144,25 @@ export default [{
   plugins: [
     ...plugins,
     html({
-      template: viewonlyTemplate,
-      fileName: 'viewonly.html',
-      title: 'fieldtrace view'
+      template: createNoUploadTemplate('./src/fieldtrace.html', '🌱'),
+      fileName: 'fieldtrace.html',
+      title: 'fieldtrace | trace.cafe',
     }),
-
+  ],
+}, {
+  input: 'src/no-upload.js',
+  output: {
+    file: 'dist/no-upload.js',
+    format: 'es',
+    sourcemap: true,
+  },
+  external: ['./fieldtrace-convert.js'],
+  plugins: [
+    ...plugins,
+    html({
+      template: createNoUploadTemplate('./src/no-upload.html', '☕'),
+      fileName: 'no-upload.html',
+      title: 'no upload | trace.cafe',
+    }),
   ],
 }];

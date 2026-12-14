@@ -1,15 +1,16 @@
 
 <header>
-  <button class="toolbar-button toolbar-button--home" title="Navigate to trace.cafe home" formaction="/" type="submit"></button>
+  <button class="toolbar-button toolbar-button--home" title="Return to fieldtrace" formaction="/fieldtrace/" type="submit"></button>
 </header>
 <main>
   <div class="landing-ui">
     <div class="tabbed-pane-header">
       <a class="tabbed-pane-header-tab" href="/">☕ trace.cafe</a>
       <div class="tabbed-pane-header-tab selected">🌱 fieldtrace</div>
+      <a class="tabbed-pane-header-tab tabbed-pane-header-tab--right" href="/no-upload/">no upload</a>
     </div>
-    <h1><a href="/view/"><span class="emoji">🌱</span> fieldtrace</a></h1>
-    <p class="viewonly-subtitle">
+    <h1><a href="/fieldtrace/"><span class="emoji">🌱</span> fieldtrace</a></h1>
+    <p class="local-subtitle">
       Record lightweight, real-user performance traces from any webpage and explore them in Chrome DevTools — runs locally, nothing is uploaded.
     </p>
 
@@ -28,13 +29,13 @@
       </p>
     </details>
 
-    <div class="viewonly-extras">
-      <div class="viewonly-demo-row">
-        <span class="viewonly-label">Demo</span>
+    <div class="local-extras">
+      <div class="demo-row">
+        <span class="demo-label">Demo</span>
         <button id="run-demo" type="button" title="Triggers JS, layout, and network work on this page">Capture a fieldtrace of clicking this button</button>
         <button id="finish-demo" type="button" hidden>View captured trace</button>
       </div>
-      <div class="viewonly-utility-row">
+      <div class="local-utility-row">
         <span>Have a file? Drop it here, <button id="selectfile" type="button">select a file</button>, or paste JSON.</span>
         <a href="https://github.com/paulirish/fieldtrace" target="_blank" rel="noopener noreferrer">github repo</a>
       </div>
@@ -44,4 +45,3 @@
 
 <input id=fileinput type="file" hidden accept=".json,.gz,application/json">
 <iframe id="ifr-dt" title="DevTools Panel"></iframe>
-

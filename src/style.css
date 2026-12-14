@@ -223,46 +223,63 @@ button#selectfile {
   font-size: inherit;
 }
 
-/* viewonly landing layout — matches trace.cafe homepage chrome */
-html[viewonly].state--landing {
-  overflow: auto;
-}
-
-html[viewonly].state--viewing main {
-  display: none;
-}
-
-html[viewonly] a.tabbed-pane-header-tab {
+/* shared tabbar link styling across all 3 landing pages */
+a.tabbed-pane-header-tab {
   color: #5f6368;
   text-decoration: none;
   cursor: pointer;
 }
 
-html[viewonly] a.tabbed-pane-header-tab:hover {
+a.tabbed-pane-header-tab:hover {
   color: var(--sys-color-on-surface);
 }
 
-html[viewonly] .landing-ui a:not(.tabbed-pane-header-tab):not(h1 a),
-html[viewonly] button#selectfile {
+.tabbed-pane-header-tab--right {
+  margin-left: auto;
+  font-size: 11px;
+  color: #70757a;
+}
+
+.tabbed-pane-header-tab--right.selected {
+  color: var(--sys-color-primary);
+}
+
+/* no-upload viewer landing layout (/fieldtrace/ and /no-upload/) */
+html[no-upload].state--landing {
+  overflow: auto;
+}
+
+html[no-upload].state--viewing main {
+  display: none;
+}
+
+html[no-upload] .landing-ui a:not(.tabbed-pane-header-tab):not(h1 a),
+html[no-upload] button#selectfile {
   color: var(--sys-color-primary);
   text-underline-offset: 2px;
 }
 
-html[viewonly] .landing-ui code {
+html[no-upload] .landing-ui code {
   background: #f1f3f4;
   padding: 1px 4px;
   border-radius: 3px;
   font-size: 11.5px;
 }
 
-.viewonly-subtitle {
+.heading-note {
+  color: #5f6368;
+  font-size: 14px;
+  font-weight: normal;
+}
+
+.local-subtitle {
   margin: -6px 1rem 4px;
   color: #5f6368;
   font-size: 13px;
   line-height: 1.5;
 }
 
-html[viewonly] .intro-steps li:first-child::before {
+html[no-upload] .intro-steps li:first-child:has(#copy-collector)::before {
   top: 2px;
 }
 
@@ -300,12 +317,13 @@ button#run-demo:focus-visible {
   outline-offset: 2px;
 }
 
-html[viewonly].state--landing details.collect-advanced {
+html[no-upload].state--landing details.collect-advanced {
   visibility: visible;
   margin: 0 1rem 14px calc(30px + 1rem);
 }
 
-html[viewonly].state--landing details.collect-advanced summary {
+html[no-upload].state--landing details.collect-advanced summary,
+html[no-upload].state--landing details.postmessage-docs summary {
   display: list-item;
   background: transparent;
   padding: 2px 0;
@@ -313,12 +331,13 @@ html[viewonly].state--landing details.collect-advanced summary {
   color: #5f6368;
 }
 
-html[viewonly].state--landing details.collect-advanced summary:hover {
+html[no-upload].state--landing details.collect-advanced summary:hover,
+html[no-upload].state--landing details.postmessage-docs summary:hover {
   background: transparent;
   color: var(--sys-color-primary);
 }
 
-html[viewonly].state--landing details.collect-advanced p {
+html[no-upload].state--landing details.collect-advanced p {
   display: block;
   margin: 6px 0 0 14px;
   font-size: 12px;
@@ -326,7 +345,42 @@ html[viewonly].state--landing details.collect-advanced p {
   color: #5f6368;
 }
 
-.viewonly-extras {
+html[no-upload].state--landing details.postmessage-docs {
+  visibility: visible;
+}
+
+html[no-upload].state--landing details.postmessage-docs summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: #3c4043;
+}
+
+html[no-upload].state--landing details.postmessage-docs p {
+  display: block;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5f6368;
+}
+
+html[no-upload].state--landing details.postmessage-docs pre {
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid var(--sys-color-divider);
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+html[no-upload].state--landing details.postmessage-docs pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.local-extras {
   border-top: 1px solid var(--sys-color-divider);
   background: #f8f9fa;
   padding: 14px 1rem 12px;
@@ -335,13 +389,13 @@ html[viewonly].state--landing details.collect-advanced p {
   gap: 12px;
 }
 
-.viewonly-demo-row {
+.demo-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.viewonly-label {
+.demo-label {
   font-size: 12px;
   font-weight: 500;
   color: #5f6368;
@@ -403,7 +457,7 @@ button#finish-demo:focus-visible {
   outline-offset: 2px;
 }
 
-.viewonly-utility-row {
+.local-utility-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -683,7 +737,7 @@ textarea {
   margin-bottom: 18px;
 }
 
-html[viewonly] {
+html[no-upload] {
   &.state--viewing iframe#ifr-dt { padding-top:0;}
   header button {
     display: none;

@@ -1,10 +1,10 @@
-import test, { after, before } from 'node:test';
+import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { chromium } from 'playwright';
+import {chromium} from 'playwright';
 
 // Minimal mock trace content
 const sampleTrace = JSON.stringify({
@@ -16,40 +16,47 @@ const sampleTrace = JSON.stringify({
       pid: 1,
       tid: 1,
       ts: 100,
-      args: { data: { frames: [] } }
-    }
-  ]
+      args: {data: {frames: []}},
+    },
+  ],
 });
 
 const sampleTraceGz = zlib.gzipSync(Buffer.from(sampleTrace));
 
 // firebase.json carries line comments, which JSON.parse rejects
-const { rewrites } = JSON.parse(
-  fs.readFileSync('firebase.json', 'utf-8').replace(/^\s*\/\/.*$/gm, '')
+const {redirects = [], rewrites = []} = JSON.parse(
+  fs.readFileSync('firebase.json', 'utf-8').replace(/^\s*\/\/.*$/gm, ''),
 ).hosting;
 
 function createServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    let pathname = url.pathname;
+    const pathname = url.pathname;
 
     // Fast-path stub for devtools frontend iframe to avoid fetching 130+ bundled files during test
     if (pathname.includes('trace_app.html')) {
-      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.writeHead(200, {'Content-Type': 'text/html'});
       res.end('<!doctype html><title>DevTools Stub</title><script>parent.postMessage({type:"REHYDRATING_IFRAME_READY"},"*");</script>');
       return;
     }
 
-    // Resolve paths like Firebase Hosting: static files first, then rewrites
+    // Resolve paths like Firebase Hosting: static files first, then redirects, then rewrites
     let filePath = path.join('dist', pathname);
-    if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) {
+    if (!fs.statSync(filePath, {throwIfNoEntry: false})?.isFile()) {
+      const redirect = redirects.find(r => path.posix.matchesGlob(pathname, r.source));
+      if (redirect) {
+        res.writeHead(redirect.type ?? 301, {Location: redirect.destination});
+        res.end();
+        return;
+      }
+
       const rewrite = rewrites.find(r => path.posix.matchesGlob(pathname, r.source));
       if (rewrite) filePath = path.join('dist', rewrite.destination);
     }
 
     fs.readFile(filePath, (err, data) => {
       if (err) {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.writeHead(404, {'Content-Type': 'text/plain'});
         res.end('Not Found');
         return;
       }
@@ -65,7 +72,7 @@ function createServer() {
       } else if (filePath.endsWith('.svg')) {
         contentType = 'image/svg+xml';
       }
-      res.writeHead(200, { 'Content-Type': contentType });
+      res.writeHead(200, {'Content-Type': contentType});
       res.end(data);
     });
   });
@@ -129,7 +136,7 @@ async function openTestPage(browser, url) {
           generation: '1',
           timeCreated: new Date().toISOString(),
           downloadTokens: 'mock-token',
-          metadata: { oName: 'mock-trace' },
+          metadata: {oName: 'mock-trace'},
         }),
       });
       return;
@@ -138,8 +145,8 @@ async function openTestPage(browser, url) {
     await route.continue();
   });
 
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  return { page, pageErrors, uploadedFiles };
+  await page.goto(url, {waitUntil: 'domcontentloaded'});
+  return {page, pageErrors, uploadedFiles};
 }
 
 test('trace.cafe ingestion & viewer test suite', async t => {
@@ -155,10 +162,10 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     server.close();
   });
 
-  // --- viewonly.html tests ---
+  // --- /no-upload/ & /view/ tests ---
 
-  await t.test('viewonly: postMessage VIEW', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
+  await t.test('no-upload: postMessage VIEW', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
 
     const postMessagePromise = page.evaluate(() => {
       return new Promise(resolve => {
@@ -169,7 +176,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     });
 
     await page.evaluate(trace => {
-      window.postMessage({ msg: 'VIEW', data: trace }, '*');
+      window.postMessage({msg: 'VIEW', data: trace}, '*');
     }, sampleTrace);
 
     const msgReceived = await postMessagePromise;
@@ -184,8 +191,8 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
-  await t.test('viewonly: postMessage TRACE with raw object', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/view/`);
+  await t.test('no-upload: postMessage TRACE with raw object on /view/', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/view/`);
 
     const postMessagePromise = page.evaluate(() => {
       return new Promise(resolve => {
@@ -196,7 +203,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     });
 
     await page.evaluate(traceObj => {
-      window.postMessage({ msg: 'TRACE', data: traceObj }, '*');
+      window.postMessage({msg: 'TRACE', data: traceObj}, '*');
     }, JSON.parse(sampleTrace));
 
     const msgReceived = await postMessagePromise;
@@ -208,8 +215,8 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
-  await t.test('viewonly: clipboard paste', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
+  await t.test('no-upload: clipboard paste', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
 
     await page.evaluate(trace => {
       const dataTransfer = new DataTransfer();
@@ -228,8 +235,8 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
-  await t.test('viewonly: file input (.json.gz)', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
+  await t.test('no-upload: file input (.json.gz)', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
 
     await page.setInputFiles('input#fileinput', {
       name: 'trace.json.gz',
@@ -244,9 +251,9 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
-  for (const viewPath of ['/view', '/view/']) {
-    await t.test(`viewonly: served at ${viewPath}`, async () => {
-      const { page, pageErrors } = await openTestPage(browser, `${baseUrl}${viewPath}`);
+  for (const viewerPath of ['/no-upload', '/no-upload/', '/view', '/view/', '/fieldtrace', '/fieldtrace/']) {
+    await t.test(`route: served at ${viewerPath}`, async () => {
+      const {page, pageErrors} = await openTestPage(browser, `${baseUrl}${viewerPath}`);
 
       await page.setInputFiles('input#fileinput', {
         name: 'trace.json.gz',
@@ -260,15 +267,23 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     });
   }
 
-  await t.test('viewonly: demo button captures multiple clicks and opens a live fieldtrace', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/view/`);
+  await t.test('redirect: /viewonly.html redirects to /view/', async () => {
+    const res = await fetch(`${baseUrl}/viewonly.html`, {redirect: 'manual'});
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.get('location'), '/view/');
+  });
+
+  // --- /fieldtrace/ tests ---
+
+  await t.test('fieldtrace: demo button captures multiple clicks and opens a live fieldtrace', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
 
     await page.click('#run-demo');
     await page.click('#run-demo');
     await page.click('#finish-demo');
     await page.waitForFunction(() =>
       document.documentElement.classList.contains('state--viewing') &&
-      Boolean(document.querySelector('iframe#ifr-dt')?.getAttribute('src')?.includes('trace_app.html'))
+      Boolean(document.querySelector('iframe#ifr-dt')?.getAttribute('src')?.includes('trace_app.html')),
     );
 
     const iframeSrc = await page.locator('iframe#ifr-dt').getAttribute('src');
@@ -277,8 +292,8 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
-  await t.test('viewonly: home button returns to the landing state', async () => {
-    const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/viewonly.html`);
+  await t.test('fieldtrace: home button returns to /fieldtrace/ landing state', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
 
     await page.setInputFiles('input#fileinput', {
       name: 'trace.json.gz',
@@ -293,6 +308,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     ]);
 
     assert.equal(response?.status(), 200);
+    assert.ok(page.url().endsWith('/fieldtrace/'));
     assert.equal(await page.locator('input#fileinput').count(), 1);
     assert.deepEqual(pageErrors, []);
     await page.close();
@@ -301,7 +317,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   // --- index.html (app.js) tests ---
 
   await t.test('app: file input (.json.gz)', async () => {
-    const { page, pageErrors, uploadedFiles } = await openTestPage(browser, baseUrl);
+    const {page, pageErrors, uploadedFiles} = await openTestPage(browser, baseUrl);
 
     await page.setInputFiles('input#fileinput', {
       name: 'paulet.json.gz',
@@ -310,7 +326,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     });
 
     // Wait for upload to initiate and navigate to /t/<traceId>
-    await page.waitForURL(url => url.pathname.startsWith('/t/'), { timeout: 5000 });
+    await page.waitForURL(url => url.pathname.startsWith('/t/'), {timeout: 5000});
     await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
 
     assert.equal(uploadedFiles.length, 1);
@@ -324,11 +340,11 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   });
 
   await t.test('app: drag-and-drop (.json)', async () => {
-    const { page, pageErrors, uploadedFiles } = await openTestPage(browser, baseUrl);
+    const {page, pageErrors, uploadedFiles} = await openTestPage(browser, baseUrl);
 
     await page.evaluate(trace => {
       const dt = new DataTransfer();
-      const file = new File([trace], 'trace.json', { type: 'application/json' });
+      const file = new File([trace], 'trace.json', {type: 'application/json'});
       dt.items.add(file);
       document.body.dispatchEvent(new DragEvent('drop', {
         dataTransfer: dt,
@@ -337,7 +353,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
       }));
     }, sampleTrace);
 
-    await page.waitForURL(url => url.pathname.startsWith('/t/'), { timeout: 5000 });
+    await page.waitForURL(url => url.pathname.startsWith('/t/'), {timeout: 5000});
     await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
 
     assert.equal(uploadedFiles.length, 1);
@@ -350,7 +366,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   });
 
   await t.test('app: clipboard paste', async () => {
-    const { page, pageErrors, uploadedFiles } = await openTestPage(browser, baseUrl);
+    const {page, pageErrors, uploadedFiles} = await openTestPage(browser, baseUrl);
 
     await page.evaluate(trace => {
       const dt = new DataTransfer();
@@ -362,7 +378,7 @@ test('trace.cafe ingestion & viewer test suite', async t => {
       }));
     }, sampleTrace);
 
-    await page.waitForURL(url => url.pathname.startsWith('/t/'), { timeout: 5000 });
+    await page.waitForURL(url => url.pathname.startsWith('/t/'), {timeout: 5000});
     await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
 
     assert.equal(uploadedFiles.length, 1);

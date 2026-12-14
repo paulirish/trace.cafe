@@ -223,114 +223,105 @@ button#selectfile {
   font-size: inherit;
 }
 
-/* viewonly landing layout */
+/* viewonly landing layout — match trace.cafe's single flat frame */
 html[viewonly].state--landing {
   overflow: auto;
 }
 
-html[viewonly].state--landing .landing-ui {
-  margin: 48px auto;
-  width: min(560px, calc(100vw - 32px));
-  border: 0;
-  gap: 14px;
+html[viewonly].state--viewing main {
+  display: none;
 }
 
 html[viewonly] .landing-ui h1 {
-  margin: 0;
-  font-size: 26px;
+  margin: 18px 20px 6px;
+}
+
+html[viewonly] .landing-ui code {
+  background: #f1f3f4;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 12px;
 }
 
 .viewonly-subtitle {
-  margin: -6px 0 6px;
+  margin: 0 20px 14px;
   color: #5f6368;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
-html[viewonly] .viewonly-card {
-  padding: 18px 20px;
-  border: 1px solid #dadce0;
-  border-radius: 10px;
-  background: #fff;
-}
-
-html[viewonly] .viewonly-drop {
-  border-style: dashed;
-  background: #fafbfc;
-  text-align: center;
-  padding: 26px 20px;
+.viewonly-open {
+  margin: 0 20px 20px;
   font-size: 14px;
+  line-height: 1.5;
 }
 
-html[viewonly] .viewonly-drop p {
+.viewonly-collect {
+  border-top: 1px solid hsl(214deg 7% 86%);
+  background: #fafbfc;
+  padding: 16px 20px 14px;
+}
+
+.collect-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+html[viewonly] .collect-header h2 {
   margin: 0;
-}
-
-html[viewonly] .viewonly-collect h2 {
-  margin: 0 0 12px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
-}
-
-.collect-action {
-  margin-bottom: 12px;
+  color: #202124;
 }
 
 button#copy-collector {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: 6px;
+  padding: 5px 11px;
+  border-radius: 4px;
   border: 1px solid #1a73e8;
-  background: #1a73e8;
-  color: #fff;
+  background: #fff;
+  color: #1a73e8;
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 button#copy-collector:hover {
-  background: #1557b0;
-  border-color: #1557b0;
+  background: #e8f0fe;
 }
 
 button#copy-collector[data-copied="true"] {
   background: #137333;
   border-color: #137333;
+  color: #fff;
 }
 
 .collect-steps {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 18px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: #3c4043;
-}
-
-html[viewonly] .landing-ui code {
-  background: #f1f3f4;
-  padding: 1px 5px;
-  border-radius: 3px;
-  font-size: 12px;
 }
 
 html[viewonly].state--landing details.collect-advanced {
   visibility: visible;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid #e8eaed;
+  margin-top: 10px;
 }
 
 html[viewonly].state--landing details.collect-advanced summary {
   display: list-item;
   background: transparent;
   padding: 2px 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: #3c4043;
+  font-size: 12px;
+  color: #5f6368;
 }
 
 html[viewonly].state--landing details.collect-advanced summary:hover {
@@ -340,8 +331,8 @@ html[viewonly].state--landing details.collect-advanced summary:hover {
 
 html[viewonly].state--landing details.collect-advanced p {
   display: block;
-  margin: 8px 0 0;
-  font-size: 13px;
+  margin: 6px 0 0 14px;
+  font-size: 12px;
   line-height: 1.5;
   color: #5f6368;
 }

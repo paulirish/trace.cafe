@@ -6,28 +6,26 @@
   <div class="landing-ui">
     <h1><span class="emoji">🌱</span> view a fieldtrace</h1>
     <p class="viewonly-subtitle">
-      Converts <code>.fieldtrace</code> files on the fly in DevTools Performance panel — nothing is uploaded.
+      Converts <code>.fieldtrace</code> files on the fly in DevTools — nothing is uploaded.
     </p>
 
-    <section class="viewonly-card viewonly-drop">
-      <p>
-        Drag-and-drop a <code>.fieldtrace</code> / <code>.json.gz</code>, <button id="selectfile" type="button">select a file</button>, or paste the JSON.
-      </p>
-    </section>
+    <p class="viewonly-open">
+      Drag-and-drop a <code>.fieldtrace</code>, <button id="selectfile" type="button">select a file</button>, or paste the JSON.
+    </p>
 
-    <section class="viewonly-card viewonly-collect">
-      <h2>Record from a live page</h2>
-      <div class="collect-action">
+    <section class="viewonly-collect">
+      <div class="collect-header">
+        <h2>Record from a live page</h2>
         <button id="copy-collector" type="button">Copy DevTools snippet</button>
       </div>
       <ol class="collect-steps">
         <li>Paste into the page’s DevTools <strong>Console</strong> (the earlier, the better).</li>
-        <li>Load or interact with the page, then click <strong>View FieldTrace</strong> or run <code>viewFT()</code>.</li>
+        <li>Load or interact, then click <strong>View FieldTrace</strong> or run <code>viewFT()</code>.</li>
       </ol>
       <details class="collect-advanced">
         <summary>Want full page load &amp; JS call stacks?</summary>
         <p>
-          In DevTools Local Overrides you can add the <code>Document-Policy: js-profiling</code> response header for call stacks and inject the snippet into <code>&lt;head&gt;</code> to capture initial load. See the <a href="https://github.com/paulirish/fieldtrace#readme" target="_blank" rel="noopener noreferrer">fieldtrace README</a> for setup details.
+          In DevTools Local Overrides you can add <code>Document-Policy: js-profiling</code> to the document response headers and inject the snippet into <code>&lt;head&gt;</code>. See the <a href="https://github.com/paulirish/fieldtrace#readme" target="_blank" rel="noopener noreferrer">fieldtrace README</a>.
         </p>
       </details>
     </section>

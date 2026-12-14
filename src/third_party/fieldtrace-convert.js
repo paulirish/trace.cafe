@@ -1958,6 +1958,7 @@ var getId = () => (
   `0x${(i++).toString(16)}`
 );
 var totalInteractionCount = 0;
+var lcpCandidateIndex = 0;
 var cumulativeLayoutShiftScore = 0;
 var overallLayoutShiftMaxDistance = 0;
 var profileEndTime = \u03BCs(0);
@@ -2007,6 +2008,7 @@ function reset() {
   currentTrace.length = 0;
   i = 0;
   totalInteractionCount = 0;
+  lcpCandidateIndex = 0;
   cumulativeLayoutShiftScore = 0;
   overallLayoutShiftMaxDistance = 0;
   profileEndTime = \u03BCs(0);
@@ -2307,31 +2309,30 @@ function craftLayoutShiftEvent(entry) {
 }
 function craftMetricEvent(entry) {
   if (entry.entryType === "largest-contentful-paint") {
+    const size = "size" in entry ? entry.size : void 0;
+    const type = "url" in entry && entry.url ? "image" : "text";
     currentTrace.push(
       makeTraceEvent(Types.Events.Name.MARK_LCP_CANDIDATE, {
         cat: "loading,rail,devtools.timeline",
         ph: Types.Events.Phase.MARK,
         ts: toMicrosec(entry.startTime),
-        args: (
-          /** @type {Types.Events.LargestContentfulPaintCandidate['args']} */
-          {
-            data: {
-              candidateIndex: 1,
-              isMainFrame: true,
-              isOutermostMainFrame: true,
-              navigationId: frameData.navigationId,
-              nodeId: (
-                /** @type {DOM.BackendNodeId} */
-                150
-              ),
-              size: 15904,
-              type: "text",
-              loadingAttr: ""
-              // TODO: Maybe we can extract loading=lazy signal for this.
-            },
-            frame: frameData.frame
-          }
-        )
+        args: {
+          data: {
+            candidateIndex: ++lcpCandidateIndex,
+            isMainFrame: true,
+            isOutermostMainFrame: true,
+            navigationId: frameData.navigationId,
+            nodeId: (
+              /** @type {DOM.BackendNodeId} */
+              150
+            ),
+            size,
+            type,
+            loadingAttr: ""
+            // TODO: Maybe we can extract loading=lazy signal for this.
+          },
+          frame: frameData.frame
+        }
         // args.data.nodeId points to the element. that's in `entry.element` but.. can't serialize that.
         // TODO: figure out if i wanna do something harder here. like nodePath
       })
@@ -2660,7 +2661,7 @@ function toTrace(fieldTrace, options = {}) {
       case "paint":
       case "largest-contentful-paint":
         craftMetricEvent(
-          /** @type {PerformancePaintTiming} */
+          /** @type {PerformancePaintTiming | LargestContentfulPaint} */
           entry
         );
         break;

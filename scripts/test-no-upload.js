@@ -221,6 +221,38 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.close();
   });
 
+  await t.test('no-upload: iframe embed receives CAFEOPEN and loads trace via postMessage', async () => {
+    const page = await browser.newPage();
+    const pageErrors = [];
+    page.on('pageerror', err => pageErrors.push(err));
+
+    await page.goto(`${baseUrl}/`, {waitUntil: 'domcontentloaded'});
+    const result = await page.evaluate(
+      ({embedUrl, trace}) => {
+        return new Promise(resolve => {
+          const iframe = document.createElement('iframe');
+          let gotCafeOpen = false;
+          window.addEventListener('message', e => {
+            if (e.source !== iframe.contentWindow) return;
+            if (e.data === 'CAFEOPEN') {
+              gotCafeOpen = true;
+              iframe.contentWindow.postMessage({msg: 'VIEW', data: trace}, '*');
+            } else if (e.data?.msg === 'UPLOADCOMPLETE') {
+              resolve({gotCafeOpen, uploadComplete: true});
+            }
+          });
+          iframe.src = embedUrl;
+          document.body.appendChild(iframe);
+        });
+      },
+      {embedUrl: `${baseUrl}/no-upload/`, trace: sampleTrace},
+    );
+
+    assert.deepEqual(result, {gotCafeOpen: true, uploadComplete: true});
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
   await t.test('no-upload: clipboard paste', async () => {
     const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
 

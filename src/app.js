@@ -283,9 +283,12 @@ window.addEventListener('message', async e => {
   }
 });
 
-// If anyone opens trace.cafe as a popup, inform them
+// If anyone opens trace.cafe as a popup or iframe, inform them
 window.addEventListener('load', _ => {
   window.opener?.postMessage('CAFEOPEN', '*');
+  if (window.parent !== window) {
+    window.parent.postMessage('CAFEOPEN', '*');
+  }
 });
 
 // Handle pasting of trace file contents. or pasting a file. (weird edge cases but mostly for me :)

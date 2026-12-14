@@ -159,9 +159,12 @@ export function initNoUploadViewer(homePath = location.pathname) {
     displayTrace(pastedText);
   });
 
-  // If anyone opens trace.cafe as a popup, inform them
+  // If anyone opens trace.cafe as a popup or iframe, inform them
   window.addEventListener('load', _ => {
     window.opener?.postMessage('CAFEOPEN', '*');
+    if (window.parent !== window) {
+      window.parent.postMessage('CAFEOPEN', '*');
+    }
   });
 
   // Allow receiving traces over postMessage

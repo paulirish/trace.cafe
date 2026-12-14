@@ -4,34 +4,40 @@
 </header>
 <main>
   <div class="landing-ui">
-    <h1><span class="emoji">🌱</span> view a fieldtrace</h1>
+    <div class="tabbed-pane-header">
+      <a class="tabbed-pane-header-tab" href="/">☕ trace.cafe</a>
+      <div class="tabbed-pane-header-tab selected">🌱 fieldtrace</div>
+    </div>
+    <h1><a href="/view/"><span class="emoji">🌱</span> fieldtrace</a></h1>
     <p class="viewonly-subtitle">
-      Converts <code>.fieldtrace</code> files on the fly in DevTools — nothing is uploaded.
+      Record lightweight, real-user performance traces from any webpage and explore them in Chrome DevTools — runs locally, nothing is uploaded.
     </p>
 
-    <p class="viewonly-open">
-      Drag-and-drop a <code>.fieldtrace</code>, <button id="selectfile" type="button">select a file</button>, or paste the JSON.
-    </p>
-    <p class="viewonly-demo">
-      No file handy? <button id="run-demo" type="button">Capture a fieldtrace of clicking this button</button>.
-    </p>
+    <ol class="intro-steps">
+      <li>
+        <button id="copy-collector" type="button">Copy DevTools snippet</button> and paste into the page’s DevTools <strong>Console</strong>.
+      </li>
+      <li>Let the page load or interact with it.</li>
+      <li>Click <strong>View FieldTrace</strong> on the page (or run <code>viewFT()</code>) to open it here.</li>
+    </ol>
 
-    <section class="viewonly-collect">
-      <div class="collect-header">
-        <h2>Record from a live page</h2>
-        <button id="copy-collector" type="button">Copy DevTools snippet</button>
+    <details class="collect-advanced">
+      <summary>Full page load &amp; JS call stacks?</summary>
+      <p>
+        In DevTools Local Overrides you can add the <code>Document-Policy: js-profiling</code> response header and inject the snippet into <code>&lt;head&gt;</code>. See the <a href="https://github.com/paulirish/fieldtrace#readme" target="_blank" rel="noopener noreferrer">fieldtrace README</a>.
+      </p>
+    </details>
+
+    <div class="viewonly-extras">
+      <div class="viewonly-demo-row">
+        <span class="viewonly-label">Demo</span>
+        <button id="run-demo" type="button" title="Triggers JS, layout, and network work on this page">Capture a fieldtrace of clicking this button</button>
       </div>
-      <ol class="collect-steps">
-        <li>Paste into the page’s DevTools <strong>Console</strong> (the earlier, the better).</li>
-        <li>Load or interact, then click <strong>View FieldTrace</strong> or run <code>viewFT()</code>.</li>
-      </ol>
-      <details class="collect-advanced">
-        <summary>Want full page load &amp; JS call stacks?</summary>
-        <p>
-          In DevTools Local Overrides you can add <code>Document-Policy: js-profiling</code> to the document response headers and inject the snippet into <code>&lt;head&gt;</code>. See the <a href="https://github.com/paulirish/fieldtrace#readme" target="_blank" rel="noopener noreferrer">fieldtrace README</a>.
-        </p>
-      </details>
-    </section>
+      <div class="viewonly-utility-row">
+        <span>Have a file? Drop it here, <button id="selectfile" type="button">select a file</button>, or paste JSON.</span>
+        <a href="https://github.com/paulirish/fieldtrace" target="_blank" rel="noopener noreferrer">github repo</a>
+      </div>
+    </div>
   </div>
 </main>
 

@@ -4,8 +4,7 @@ import './dom-utils.js'; // Registers globalThis.$
 import {setupFileInput} from './dom-utils.js';
 import {createProgressDialog} from './progress-dialog.js';
 
-const chromiumHashVer = ['afb989e0e1cd54ffc8edd6b4865e32aef9ae3245', '143.0.7494.0'];
-const devtoolsBaseUrl = `https://chrome-devtools-frontend.appspot.com/serve_rev/@${chromiumHashVer[0]}/trace_app.html?panel=timeline`;
+const devtoolsBaseUrl = `/devtools_front_end/trace_app.html?panel=timeline`;
 
 
 const iframeReady = new Promise(resolve => {
@@ -226,13 +225,14 @@ async function runDemoCapture() {
 
 $('#run-demo')?.addEventListener('click', async e => {
   const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+  const origText = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Capturing…';
   try {
     await runDemoCapture();
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Capture a fieldtrace of clicking this button';
+    btn.textContent = origText;
   }
 });
 

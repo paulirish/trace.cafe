@@ -36,7 +36,7 @@ function createServer() {
     // Fast-path stub for devtools frontend iframe to avoid fetching 130+ bundled files during test
     if (pathname.includes('trace_app.html')) {
       res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end('<!doctype html><title>DevTools Stub</title>');
+      res.end('<!doctype html><title>DevTools Stub</title><script>parent.postMessage({type:"REHYDRATING_IFRAME_READY"},"*");</script>');
       return;
     }
 

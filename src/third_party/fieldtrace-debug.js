@@ -105,7 +105,7 @@
       });
     });
     const [ft] = await Promise.all([finish(), cafeReady]);
-    win.postMessage({ msg: "VIEW", data: ft }, new URL(viewerUrl).origin);
+    win.postMessage({ msg: "VIEW", data: JSON.parse(JSON.stringify(ft)) }, new URL(viewerUrl).origin);
     return ft;
   }
   globalThis.FieldTrace = { finish, toGzipBuffer, viewFT };

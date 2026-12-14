@@ -334,7 +334,8 @@ async function finishDemoCapture(triggerBtn, finishBtn) {
 const demoBtn = $('button#run-demo');
 const finishDemoBtn = $('button#finish-demo');
 demoBtn?.addEventListener('mouseenter', () => {
-  startDemoRecorder();
+  // Chrome fires mouseenter on disabled buttons; while a capture finishes, nothing would stop a new recorder
+  if (!demoBtn.disabled) startDemoRecorder();
 });
 demoBtn?.addEventListener('mouseleave', () => {
   if (!demoBtn.disabled) discardDemoRecorder();

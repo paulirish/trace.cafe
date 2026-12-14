@@ -121,6 +121,121 @@ $('#copy-collector')?.addEventListener('click', async e => {
   }, 2500);
 });
 
+/**
+ * Named helpers so the captured JS Self-Profiling flamechart has clear frames.
+ * @param {number} durationMs
+ */
+function computeDemoChecksums(durationMs) {
+  const end = performance.now() + durationMs;
+  let acc = 0;
+  while (performance.now() < end) {
+    for (let i = 0; i < 500; i++) {
+      acc = (acc * 31 + Math.imul(i, 2654435761)) | 0;
+    }
+  }
+  return acc;
+}
+
+/**
+ * Forces style recalculation and layout so layout/rendering work shows up in LoAF.
+ */
+function triggerDemoLayout() {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;top:-9999px;left:0;width:320px;';
+  for (let i = 0; i < 200; i++) {
+    const row = document.createElement('div');
+    row.textContent = `item ${i}`;
+    row.style.padding = `${(i % 5) + 1}px`;
+    box.appendChild(row);
+  }
+  document.body.appendChild(box);
+  let totalHeight = 0;
+  for (let i = 0; i < 10; i++) {
+    box.style.width = `${280 + i * 8}px`;
+    totalHeight += box.offsetHeight;
+  }
+  box.remove();
+  return totalHeight;
+}
+
+/**
+ * @param {string[]} payloads
+ */
+function processDemoAssets(payloads) {
+  let hash = 0;
+  for (const text of payloads) {
+    for (let i = 0; i < text.length; i++) {
+      hash = (hash * 33 + text.charCodeAt(i)) | 0;
+    }
+  }
+  return hash + computeDemoChecksums(35);
+}
+
+async function runDemoCapture() {
+  /** @type {PerformanceEntry[]} */
+  const entries = [];
+  /** @type {{stop(): Promise<unknown>} | undefined} */
+  let profiler;
+  try {
+    const ProfilerCtor = /** @type {any} */ (window).Profiler;
+    if (ProfilerCtor) {
+      profiler = new ProfilerCtor({sampleInterval: 1, maxBufferSize: Number.MAX_SAFE_INTEGER});
+    }
+  } catch {}
+
+  const obs = new PerformanceObserver(list => entries.push(...list.getEntries()));
+  for (const type of PerformanceObserver.supportedEntryTypes) {
+    obs.observe(/** @type {PerformanceObserverInit} */ ({
+      type,
+      buffered: true,
+      durationThreshold: 0,
+      includeSoftNavigationObservations: true,
+    }));
+  }
+
+  // 1. Synchronous JS + layout work inside the click interaction (shows in EventTiming + LoAF)
+  performance.mark('demo:click-start');
+  computeDemoChecksums(65);
+  triggerDemoLayout();
+  performance.measure('demo:js-and-layout', 'demo:click-start');
+
+  // 2. Same-origin network fetches (shows in Network track)
+  performance.mark('demo:network-start');
+  const bust = Date.now();
+  const payloads = await Promise.all([
+    fetch(`./fieldtrace-debug.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`./fieldtrace-convert.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+  ]);
+  performance.measure('demo:network-fetches', 'demo:network-start');
+
+  // 3. Post-fetch JS processing
+  performance.mark('demo:process-start');
+  processDemoAssets(payloads);
+  performance.measure('demo:process-assets', 'demo:process-start');
+
+  // Let final paint / LoAF / EventTiming entries flush before stopping
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 100)));
+
+  const profile = (await profiler?.stop()) ?? undefined;
+  entries.push(...obs.takeRecords());
+  obs.disconnect();
+
+  const fieldTrace = JSON.parse(JSON.stringify({entries: Array.from(new Set(entries)), profile}));
+  await displayTrace(fieldTrace);
+}
+
+$('#run-demo')?.addEventListener('click', async e => {
+  const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+  btn.disabled = true;
+  btn.textContent = 'Capturing…';
+  try {
+    await runDemoCapture();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Capture a fieldtrace of clicking this button';
+  }
+});
+
 
 // Handle pasting of trace file contents.
 document.body.addEventListener('paste', async e => {

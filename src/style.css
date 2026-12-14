@@ -208,7 +208,8 @@ textarea {
 
 
 /* style a button as a link */
-button#selectfile {
+button#selectfile,
+button#run-demo {
   border: 0;
   background: 0;
   display: inline;
@@ -251,8 +252,15 @@ html[viewonly] .landing-ui code {
 }
 
 .viewonly-open {
-  margin: 0 20px 20px;
+  margin: 0 20px 8px;
   font-size: 14px;
+  line-height: 1.5;
+}
+
+.viewonly-demo {
+  margin: 0 20px 18px;
+  color: #5f6368;
+  font-size: 13px;
   line-height: 1.5;
 }
 

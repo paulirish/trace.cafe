@@ -260,10 +260,12 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     });
   }
 
-  await t.test('viewonly: demo button captures and opens a live fieldtrace', async () => {
+  await t.test('viewonly: demo button captures multiple clicks and opens a live fieldtrace', async () => {
     const { page, pageErrors } = await openTestPage(browser, `${baseUrl}/view/`);
 
     await page.click('#run-demo');
+    await page.click('#run-demo');
+    await page.click('#finish-demo');
     await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
 
     const iframeSrc = await page.locator('iframe#ifr-dt').getAttribute('src');

@@ -374,6 +374,35 @@ button#run-demo[data-captured="true"] {
   color: #fff;
 }
 
+button#finish-demo {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: #137333;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+button#finish-demo[hidden] {
+  display: none;
+}
+
+button#finish-demo:hover {
+  background: #0d5b28;
+}
+
+button#finish-demo:focus-visible {
+  outline: 2px solid #137333;
+  outline-offset: 2px;
+}
+
 .viewonly-utility-row {
   display: flex;
   align-items: baseline;

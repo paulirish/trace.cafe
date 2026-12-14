@@ -20,9 +20,53 @@ const iframeReady = new Promise(resolve => {
 
 
 /**
- * @param {string | ArrayBuffer | Blob | Record<string, any>} traceInput
+ * Attach a saved DevTools breadcrumb so the trace opens zoomed onto the target window
+ * while still allowing the user to zoom back out to the full trace in the minimap.
+ * @param {Record<string, any>} trace
+ * @param {{startMs: number, endMs: number}} windowMs
  */
-async function displayTrace(traceInput) {
+function attachInitialBreadcrumb(trace, windowMs) {
+  const events = Array.isArray(trace.traceEvents) ? trace.traceEvents : [];
+  let traceMin = Infinity;
+  let traceMax = 0;
+  for (const evt of events) {
+    if (typeof evt.ts !== 'number') continue;
+    if (evt.ts > 0 && evt.ts < traceMin) traceMin = evt.ts;
+    const end = evt.ts + (typeof evt.dur === 'number' ? evt.dur : 0);
+    if (end > traceMax) traceMax = end;
+  }
+  if (!Number.isFinite(traceMin) || traceMax <= traceMin) return;
+
+  // TracingStartedInBrowser is emitted at ts=0 by fieldtrace, anchoring traceBounds.min at 0.
+  const fullMin = 0;
+  const fullMax = traceMax;
+  const spanUs = Math.max(1000, Math.round((windowMs.endMs - windowMs.startMs) * 1000));
+  const padUs = Math.round(spanUs * 0.08);
+  const childMin = Math.max(fullMin, Math.round(windowMs.startMs * 1000) - padUs);
+  const childMax = Math.min(fullMax, Math.round(windowMs.endMs * 1000) + padUs);
+  if (childMax - childMin < 1000) return;
+
+  trace.metadata = {
+    ...(trace.metadata || {}),
+    modifications: {
+      entriesModifications: {hiddenEntries: [], expandableEntries: []},
+      annotations: {entryLabels: [], labelledTimeRanges: [], linksBetweenEntries: []},
+      initialBreadcrumb: {
+        window: {min: fullMin, max: fullMax, range: fullMax - fullMin},
+        child: {
+          window: {min: childMin, max: childMax, range: childMax - childMin},
+          child: null,
+        },
+      },
+    },
+  };
+}
+
+/**
+ * @param {string | ArrayBuffer | Blob | Record<string, any>} traceInput
+ * @param {{zoomWindowMs?: {startMs: number, endMs: number}}} [options]
+ */
+async function displayTrace(traceInput, options) {
   document.documentElement.className = 'state--viewing';
 
   // Create and show the progress dialog
@@ -53,6 +97,9 @@ async function displayTrace(traceInput) {
     console.log('Converted to trace format', parsed);
   } else {
     console.log('Already in trace format:', parsed);
+  }
+  if (options?.zoomWindowMs) {
+    attachInitialBreadcrumb(parsed, options.zoomWindowMs);
   }
   const traceJson = JSON.stringify(parsed);
 
@@ -276,6 +323,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** @type {DemoRecorder | undefined} */
 let activeDemoRecorder;
+/** @type {{startMs: number, clicks: number, pending: Set<Promise<unknown>>} | undefined} */
+let demoSession;
 
 /**
  * Start observing + JS self-profiling. Warming on mouseenter ensures the profiler
@@ -310,7 +359,7 @@ function startDemoRecorder() {
 }
 
 function discardDemoRecorder() {
-  if (!activeDemoRecorder) return;
+  if (!activeDemoRecorder || demoSession) return;
   const recorder = activeDemoRecorder;
   activeDemoRecorder = undefined;
   recorder.obs.disconnect();
@@ -318,58 +367,99 @@ function discardDemoRecorder() {
 }
 
 /**
- * @param {HTMLButtonElement} btn
+ * Run one burst of JS + DOM layout + parallel network activity for a demo click.
+ * Can be called repeatedly (even spam-clicked) before finishing the trace.
+ * @param {MouseEvent} e
  */
-async function runDemoCapture(btn) {
-  const recorder = startDemoRecorder();
-  activeDemoRecorder = undefined;
+function triggerDemoBurst(e) {
+  startDemoRecorder();
 
-  const bust = Date.now();
-  performance.mark('demo:start');
+  const now = performance.now();
+  const timeStr = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'});
+  const coords = `${Math.round(e.clientX)},${Math.round(e.clientY)}`;
+  const viewport = `${window.innerWidth}x${window.innerHeight}`;
 
-  // 1. Synchronous JS + layout work inside the click interaction (EventTiming + LoAF + deep CPU stacks)
-  const interactionStart = performance.now();
+  if (!demoSession) {
+    demoSession = {startMs: now, clicks: 0, pending: new Set()};
+    performance.mark(`First click at ${timeStr} (${viewport})`);
+    const readSec = (now / 1000).toFixed(1);
+    performance.measure(`Read page for ${readSec}s before clicking`, {start: 0, end: now});
+  }
+
+  const clickNum = ++demoSession.clicks;
+  const bust = `${Date.now()}-c${clickNum}`;
+  const qs = `click=${clickNum}&at=${encodeURIComponent(timeStr)}&xy=${coords}&vp=${viewport}&t=${bust}`;
+
+  // 1. Synchronous JS + forced style/layout inside the click interaction
+  const clickStart = performance.now();
   hydrateDemoScene();
-  performance.measure('demo:click-interaction', {start: interactionStart, end: performance.now()});
+  performance.measure(`Click #${clickNum} at ${timeStr} (${coords})`, {start: clickStart, end: performance.now()});
 
-  // 2. Wave 1: parallel cluster of HTML, JS, CSS, and source map requests (realistic waterfall)
-  const wave1Start = performance.now();
-  const [rawMap] = await Promise.all([
-    fetch(`/fieldtrace-convert.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/fieldtrace-debug.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/file-namer.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/lhr-storage.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/devtools_front_end/ui/legacy/inspectorCommon.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/devtools_front_end/design_system_tokens.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/viewonly.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-  ]);
-  performance.measure('demo:wave-1-network', {start: wave1Start, end: performance.now()});
+  // 2. Parallel multi-type network burst + post-fetch JS processing
+  const burstWork = (async () => {
+    const wave1Start = performance.now();
+    const [rawMap] = await Promise.all([
+      fetch(`/fieldtrace-convert.js.map?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/fieldtrace-debug.js?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/file-namer.js?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/lhr-storage.js?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/devtools_front_end/ui/legacy/inspectorCommon.css?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/devtools_front_end/design_system_tokens.css?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+      fetch(`/viewonly.js.map?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+    ]);
+    performance.measure(`Click #${clickNum}: wave 1 network`, {start: wave1Start, end: performance.now()});
 
-  parseDemoSourceMap(rawMap);
+    parseDemoSourceMap(rawMap);
 
-  // 3. Wave 2: follow-up parallel burst of larger JS, CSS, images, HTML, and source map
-  await wait(20);
-  const wave2Start = performance.now();
-  const [scriptText] = await Promise.all([
-    fetch(`/fieldtrace-convert.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/app.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/app.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/devtools_front_end/application_tokens.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`/softnav-viewer.html?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    loadDemoImage(`/devtools_front_end/Images/accelerometer-top.png?demo=${bust}`),
-    loadDemoImage(`/devtools_front_end/Images/search.svg?demo=${bust}`),
-    loadDemoImage(`/devtools_front_end/Images/warning-filled.svg?demo=${bust}`),
-  ]);
-  performance.measure('demo:wave-2-network', {start: wave2Start, end: performance.now()});
+    // Second wave on first click (and every odd click) for staggered overlapping waterfalls
+    if (clickNum % 2 === 1) {
+      await wait(20);
+      const wave2Start = performance.now();
+      const [scriptText] = await Promise.all([
+        fetch(`/fieldtrace-convert.js?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+        fetch(`/app.js?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+        fetch(`/app.js.map?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+        fetch(`/devtools_front_end/application_tokens.css?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+        fetch(`/softnav-viewer.html?${qs}`, {cache: 'no-store'}).then(r => r.text()),
+        loadDemoImage(`/devtools_front_end/Images/accelerometer-top.png?${qs}`),
+        loadDemoImage(`/devtools_front_end/Images/search.svg?${qs}`),
+        loadDemoImage(`/devtools_front_end/Images/warning-filled.svg?${qs}`),
+      ]);
+      performance.measure(`Click #${clickNum}: wave 2 network`, {start: wave2Start, end: performance.now()});
+      indexDemoBundle(scriptText);
+    }
+  })();
 
-  indexDemoBundle(scriptText);
+  demoSession.pending.add(burstWork);
+  burstWork.finally(() => demoSession?.pending.delete(burstWork));
+}
 
-  // 4. Final main-thread burst after both waves settle
-  await wait(25);
-  renderDemoSummary(16);
-  performance.mark('demo:complete');
-  performance.measure('demo:total', 'demo:start', 'demo:complete');
+/**
+ * Finish the demo recording, show completion feedback briefly, and open DevTools
+ * zoomed directly onto the user's demo activity window.
+ * @param {HTMLButtonElement} triggerBtn
+ * @param {HTMLButtonElement} finishBtn
+ */
+async function finishDemoCapture(triggerBtn, finishBtn) {
+  const recorder = activeDemoRecorder;
+  const session = demoSession;
+  if (!recorder || !session) return;
+
+  activeDemoRecorder = undefined;
+  demoSession = undefined;
+  triggerBtn.disabled = true;
+  finishBtn.disabled = true;
+  finishBtn.textContent = 'Finishing capture…';
+
+  // Wait for any in-flight click waves to settle, then run a final summary pass
+  await Promise.allSettled(Array.from(session.pending));
+  renderDemoSummary(session.clicks);
+  const endMs = performance.now();
+  performance.measure(
+    `Your ${session.clicks === 1 ? '1 click' : `${session.clicks} clicks`} (${window.innerWidth}×${window.innerHeight})`,
+    {start: session.startMs, end: endMs},
+  );
 
   // Let final paint / LoAF / EventTiming / ResourceTiming entries flush before stopping
   await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 100)));
@@ -381,31 +471,35 @@ async function runDemoCapture(btn) {
   const fieldTrace = JSON.parse(JSON.stringify({entries: Array.from(new Set(recorder.entries)), profile}));
 
   // Pause briefly after stopping capture so the user sees completion before switching views
-  btn.dataset.captured = 'true';
-  btn.textContent = `✓ Captured ${fieldTrace.entries.length} entries — opening in DevTools…`;
+  finishBtn.textContent = `✓ Captured ${fieldTrace.entries.length} entries — opening in DevTools…`;
   await wait(650);
 
-  await displayTrace(fieldTrace);
+  await displayTrace(fieldTrace, {zoomWindowMs: {startMs: session.startMs, endMs: endMs + 100}});
 }
 
 const demoBtn = $('button#run-demo');
+const finishDemoBtn = $('button#finish-demo');
 demoBtn?.addEventListener('mouseenter', () => {
   startDemoRecorder();
 });
 demoBtn?.addEventListener('mouseleave', () => {
   if (!demoBtn.disabled) discardDemoRecorder();
 });
-demoBtn?.addEventListener('click', async e => {
-  const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
-  const origText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'Capturing click, JS & network…';
+demoBtn?.addEventListener('click', e => {
+  triggerDemoBurst(e);
+  const count = demoSession?.clicks ?? 1;
+  demoBtn.textContent = `Click again (${count})`;
+  finishDemoBtn.hidden = false;
+});
+finishDemoBtn?.addEventListener('click', async () => {
   try {
-    await runDemoCapture(btn);
+    await finishDemoCapture(demoBtn, finishDemoBtn);
   } finally {
-    delete btn.dataset.captured;
-    btn.disabled = false;
-    btn.textContent = origText;
+    demoBtn.disabled = false;
+    demoBtn.textContent = 'Capture a fieldtrace of clicking this button';
+    finishDemoBtn.disabled = false;
+    finishDemoBtn.hidden = true;
+    finishDemoBtn.textContent = 'View captured trace';
   }
 });
 

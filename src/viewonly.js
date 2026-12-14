@@ -121,7 +121,7 @@ $('#copy-collector')?.addEventListener('click', async e => {
 });
 
 /**
- * Named helpers so the captured JS Self-Profiling flamechart has clear frames.
+ * Named helpers so the captured JS Self-Profiling flamechart has clear, readable frames.
  * @param {number} durationMs
  */
 function computeDemoChecksums(durationMs) {
@@ -136,7 +136,7 @@ function computeDemoChecksums(durationMs) {
 }
 
 /**
- * Forces style recalculation and layout so layout/rendering work shows up in LoAF.
+ * Forces style recalculation and layout so rendering work shows up in LoAF.
  */
 function triggerDemoLayout() {
   const box = document.createElement('div');
@@ -149,28 +149,81 @@ function triggerDemoLayout() {
   }
   document.body.appendChild(box);
   let totalHeight = 0;
-  for (let i = 0; i < 10; i++) {
-    box.style.width = `${280 + i * 8}px`;
+  for (let i = 0; i < 12; i++) {
+    box.style.width = `${260 + i * 10}px`;
     totalHeight += box.offsetHeight;
   }
   box.remove();
   return totalHeight;
 }
 
-/**
- * @param {string[]} payloads
- */
-function processDemoAssets(payloads) {
-  let hash = 0;
-  for (const text of payloads) {
-    for (let i = 0; i < text.length; i++) {
-      hash = (hash * 33 + text.charCodeAt(i)) | 0;
-    }
-  }
-  return hash + computeDemoChecksums(35);
+function analyzeTraceConfig() {
+  return computeDemoChecksums(55) + triggerDemoLayout();
 }
 
-async function runDemoCapture() {
+/** @param {string} rawMap */
+function parseDemoSourceMap(rawMap) {
+  const start = performance.now();
+  const parsed = JSON.parse(rawMap);
+  const sourcesCount = Array.isArray(parsed.sources) ? parsed.sources.length : 0;
+  const work = computeDemoChecksums(30);
+  performance.measure('demo:parse-sourcemap', {start, end: performance.now()});
+  return sourcesCount + work;
+}
+
+/** @param {string} scriptText */
+function indexDemoBundle(scriptText) {
+  const start = performance.now();
+  let hash = 0;
+  for (let i = 0; i < scriptText.length; i++) {
+    hash = (hash * 33 + scriptText.charCodeAt(i)) | 0;
+  }
+  const work = computeDemoChecksums(35);
+  performance.measure('demo:index-bundle', {start, end: performance.now()});
+  return hash + work;
+}
+
+/** @param {number} count */
+function renderDemoSummary(count) {
+  const start = performance.now();
+  const res = computeDemoChecksums(55) + triggerDemoLayout() + count;
+  performance.measure('demo:render-summary', {start, end: performance.now()});
+  return res;
+}
+
+/**
+ * @param {string} url
+ * @returns {Promise<void>}
+ */
+function loadDemoImage(url) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+    img.src = url;
+  });
+}
+
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * @typedef {{entries: PerformanceEntry[], obs: PerformanceObserver, profiler: {stop(): Promise<unknown>} | undefined}} DemoRecorder
+ */
+
+/** @type {DemoRecorder | undefined} */
+let activeDemoRecorder;
+
+/**
+ * Start observing + JS self-profiling. Calling on pointerdown warms the profiler
+ * before the click handler runs so the click's Long Task gets full call stacks.
+ * @returns {DemoRecorder}
+ */
+function startDemoRecorder() {
+  if (activeDemoRecorder) return activeDemoRecorder;
   /** @type {PerformanceEntry[]} */
   const entries = [];
   /** @type {{stop(): Promise<unknown>} | undefined} */
@@ -192,38 +245,70 @@ async function runDemoCapture() {
     }));
   }
 
-  // 1. Synchronous JS + layout work inside the click interaction (shows in EventTiming + LoAF)
-  performance.mark('demo:click-start');
-  computeDemoChecksums(65);
-  triggerDemoLayout();
-  performance.measure('demo:js-and-layout', 'demo:click-start');
+  activeDemoRecorder = {entries, obs, profiler};
+  return activeDemoRecorder;
+}
 
-  // 2. Same-origin network fetches (shows in Network track)
-  performance.mark('demo:network-start');
+async function runDemoCapture() {
+  const recorder = startDemoRecorder();
+  activeDemoRecorder = undefined;
+
   const bust = Date.now();
-  const payloads = await Promise.all([
-    fetch(`./fieldtrace-debug.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-    fetch(`./fieldtrace-convert.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
-  ]);
-  performance.measure('demo:network-fetches', 'demo:network-start');
+  performance.mark('demo:start');
 
-  // 3. Post-fetch JS processing
-  performance.mark('demo:process-start');
-  processDemoAssets(payloads);
-  performance.measure('demo:process-assets', 'demo:process-start');
+  // 1. Synchronous JS + layout work inside the click interaction (EventTiming + LoAF + CPU stacks)
+  const interactionStart = performance.now();
+  analyzeTraceConfig();
+  performance.measure('demo:click-interaction', {start: interactionStart, end: performance.now()});
 
-  // Let final paint / LoAF / EventTiming entries flush before stopping
+  // 2. Overlapping, staggered multi-type network waterfall (HTML, CSS, JS, images, source maps)
+  const waterfallStart = performance.now();
+  const tasks = [
+    fetch(`/?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    fetch(`/fieldtrace-debug.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text()),
+    wait(20).then(() => fetch(`/devtools_front_end/ui/legacy/inspectorCommon.css?demo=${bust}`, {cache: 'no-store'}).then(r => r.text())),
+    wait(45).then(async () => {
+      const rawMap = await fetch(`/fieldtrace-convert.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text());
+      parseDemoSourceMap(rawMap);
+    }),
+    wait(70).then(() => loadDemoImage(`/devtools_front_end/Images/accelerometer-top.png?demo=${bust}`)),
+    wait(105).then(async () => {
+      const scriptText = await fetch(`/fieldtrace-convert.js?demo=${bust}`, {cache: 'no-store'}).then(r => r.text());
+      indexDemoBundle(scriptText);
+    }),
+    wait(140).then(async () => {
+      await loadDemoImage(`/devtools_front_end/Images/search.svg?demo=${bust}`);
+      performance.mark('demo:images-loaded');
+    }),
+    wait(175).then(() => fetch(`/app.js.map?demo=${bust}`, {cache: 'no-store'}).then(r => r.text())),
+    wait(215).then(() => fetch(`/softnav-viewer.html?demo=${bust}`, {cache: 'no-store'}).then(r => r.text())),
+  ];
+
+  await Promise.all(tasks);
+  performance.measure('demo:network-waterfall', {start: waterfallStart, end: performance.now()});
+
+  // 3. Final main-thread burst after the waterfall completes (triggers a second LoAF + stacks)
+  await wait(25);
+  renderDemoSummary(tasks.length);
+  performance.mark('demo:complete');
+  performance.measure('demo:total', 'demo:start', 'demo:complete');
+
+  // Let final paint / LoAF / EventTiming / ResourceTiming entries flush before stopping
   await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 100)));
 
-  const profile = (await profiler?.stop()) ?? undefined;
-  entries.push(...obs.takeRecords());
-  obs.disconnect();
+  const profile = (await recorder.profiler?.stop()) ?? undefined;
+  recorder.entries.push(...recorder.obs.takeRecords());
+  recorder.obs.disconnect();
 
-  const fieldTrace = JSON.parse(JSON.stringify({entries: Array.from(new Set(entries)), profile}));
+  const fieldTrace = JSON.parse(JSON.stringify({entries: Array.from(new Set(recorder.entries)), profile}));
   await displayTrace(fieldTrace);
 }
 
-$('#run-demo')?.addEventListener('click', async e => {
+const demoBtn = $('#run-demo');
+demoBtn?.addEventListener('pointerdown', () => {
+  startDemoRecorder();
+});
+demoBtn?.addEventListener('click', async e => {
   const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
   const origText = btn.textContent;
   btn.disabled = true;

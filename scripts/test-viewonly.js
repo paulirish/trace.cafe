@@ -58,8 +58,12 @@ function createServer() {
         contentType = 'application/javascript';
       } else if (filePath.endsWith('.css')) {
         contentType = 'text/css';
-      } else if (filePath.endsWith('.json')) {
+      } else if (filePath.endsWith('.json') || filePath.endsWith('.map')) {
         contentType = 'application/json';
+      } else if (filePath.endsWith('.png')) {
+        contentType = 'image/png';
+      } else if (filePath.endsWith('.svg')) {
+        contentType = 'image/svg+xml';
       }
       res.writeHead(200, { 'Content-Type': contentType });
       res.end(data);

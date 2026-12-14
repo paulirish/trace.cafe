@@ -36,7 +36,13 @@ function createServer() {
     // Fast-path stub for devtools frontend iframe to avoid fetching 130+ bundled files during test
     if (pathname.includes('trace_app.html')) {
       res.writeHead(200, {'Content-Type': 'text/html'});
-      res.end('<!doctype html><title>DevTools Stub</title><script>parent.postMessage({type:"REHYDRATING_IFRAME_READY"},"*");</script>');
+      // Keeps the trace it receives so tests can check what DevTools would load
+      res.end(`<!doctype html><title>DevTools Stub</title><script>
+        addEventListener('message', e => {
+          if (e.data?.type === 'REHYDRATING_TRACE_FILE') window.receivedTrace = JSON.parse(e.data.traceJson);
+        });
+        parent.postMessage({type:"REHYDRATING_IFRAME_READY"},"*");
+      </script>`);
       return;
     }
 
@@ -288,6 +294,40 @@ test('trace.cafe ingestion & viewer test suite', async t => {
 
     const iframeSrc = await page.locator('iframe#ifr-dt').getAttribute('src');
     assert.ok(iframeSrc?.includes('trace_app.html'));
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
+  await t.test('fieldtrace: demo trace reaches DevTools zoomed onto the clicks', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
+
+    await page.click('#run-demo');
+    await page.click('#finish-demo');
+
+    const trace = await page
+      .waitForFunction(() => document.querySelector('iframe#ifr-dt')?.contentWindow?.receivedTrace)
+      .then(handle => handle.jsonValue());
+
+    const click = trace.traceEvents.find(e => e.ph === 'b' && e.name.startsWith('Click #1 at '));
+    assert.ok(click, 'the converted trace keeps the click measure');
+
+    const zoom = trace.metadata?.modifications?.initialBreadcrumb?.child?.window;
+    assert.ok(zoom, 'the trace opens with a breadcrumb');
+    assert.ok(zoom.min <= click.ts && click.ts <= zoom.max, 'the breadcrumb covers the click');
+    assert.ok(zoom.min > 0, 'the breadcrumb leaves out the time before the first click');
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
+  await t.test('fieldtrace: copy button puts the collector snippet on the clipboard', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {origin: baseUrl});
+
+    await page.click('#copy-collector');
+    await page.locator('#copy-collector', {hasText: 'Copied'}).waitFor();
+
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(copied, fs.readFileSync('dist/fieldtrace-debug.js', 'utf-8'));
     assert.deepEqual(pageErrors, []);
     await page.close();
   });

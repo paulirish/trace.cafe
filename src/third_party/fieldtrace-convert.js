@@ -1644,8 +1644,8 @@ function innerHandleLoAF(entry) {
           // This is wrong, but.. might be right if it was minified to 1 line.
           frame: frameData.frame,
           functionName: `${script.sourceFunctionName || "(anonymous)"} (loAF script)`,
-          scriptId: -1,
-          // Not valid.
+          scriptId: "-1",
+          // Protocol.Runtime.ScriptId must be a string (DevTools calls scriptId.localeCompare).
           url: script.sourceURL
         }
         // nodeId: -1,
@@ -1933,7 +1933,7 @@ function enhanceWithSources(fieldTrace) {
     }
     if (evt.name === "ProfileCall" && "callFrame" in evt && evt.callFrame && typeof evt.callFrame === "object" && "scriptId" in evt.callFrame && "url" in evt.callFrame && typeof evt.callFrame.url === "string") {
       const scriptId = scriptIdByUrl.get(evt.callFrame.url);
-      if (scriptId !== void 0) evt.callFrame.scriptId = scriptId;
+      if (scriptId !== void 0) evt.callFrame.scriptId = String(scriptId);
     }
   }
 }

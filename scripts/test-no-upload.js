@@ -333,6 +333,9 @@ test('trace.cafe ingestion & viewer test suite', async t => {
   await t.test('fieldtrace: demo trace reaches DevTools zoomed onto the clicks', async () => {
     const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/fieldtrace/`);
 
+    // Read the page before clicking, as a visitor would. Clicking right after load can land
+    // inside the breadcrumb's padding, which is clamped at 0, so there'd be nothing to leave out.
+    await page.waitForFunction(() => performance.now() > 1000);
     await page.click('#run-demo');
     await page.click('#finish-demo');
 

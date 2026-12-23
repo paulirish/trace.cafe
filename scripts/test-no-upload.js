@@ -161,7 +161,9 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     server.listen(0, '127.0.0.1', () => resolve(server.address().port));
   });
   const baseUrl = `http://127.0.0.1:${port}`;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(
+    process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : undefined,
+  );
 
   after(async () => {
     await browser.close();
@@ -285,6 +287,65 @@ test('trace.cafe ingestion & viewer test suite', async t => {
     await page.waitForFunction(() => document.documentElement.classList.contains('state--viewing'));
     const iframeSrc = await page.locator('iframe#ifr-dt').getAttribute('src');
     assert.ok(iframeSrc?.includes('trace_app.html'));
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
+  await t.test('no-upload: overlapping loads keep a single progress dialog and deliver the latest trace', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
+    const secondTrace = JSON.stringify({
+      traceEvents: [{cat: 'test', name: 'SecondTraceEvent', ph: 'I', pid: 1, tid: 1, ts: 200}],
+    });
+
+    await page.evaluate(({first, second}) => {
+      window.postMessage({msg: 'VIEW', data: first}, '*');
+      window.postMessage({msg: 'VIEW', data: second}, '*');
+    }, {first: sampleTrace, second: secondTrace});
+
+    const maxDialogs = await page.evaluate(() => document.querySelectorAll('dialog#progress-dialog').length);
+    assert.ok(maxDialogs <= 1, `expected at most 1 progress dialog, got ${maxDialogs}`);
+
+    const received = await page
+      .waitForFunction(() => document.querySelector('iframe#ifr-dt')?.contentWindow?.receivedTrace)
+      .then(h => h.jsonValue());
+    assert.equal(received.traceEvents[0].name, 'SecondTraceEvent');
+    assert.equal(await page.locator('dialog#progress-dialog').count(), 0);
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
+  await t.test('no-upload: malformed paste and postMessage recover to landing state without errors', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
+
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', '{not valid json');
+      document.body.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+      window.postMessage({msg: 'VIEW', data: '{also broken'}, '*');
+      window.postMessage({msg: 'VIEW'}, '*');
+    });
+
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('state--landing')), true);
+    assert.equal(await page.locator('dialog#progress-dialog').count(), 0);
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  });
+
+  await t.test('no-upload: null postMessage and multi-file drop do not throw', async () => {
+    const {page, pageErrors} = await openTestPage(browser, `${baseUrl}/no-upload/`);
+
+    await page.evaluate(trace => {
+      window.postMessage(null, '*');
+      window.postMessage(undefined, '*');
+      const dt = new DataTransfer();
+      dt.items.add(new File([trace], 'a.json', {type: 'application/json'}));
+      dt.items.add(new File([trace], 'b.json', {type: 'application/json'}));
+      document.body.dispatchEvent(new DragEvent('drop', {dataTransfer: dt, bubbles: true, cancelable: true}));
+    }, sampleTrace);
+
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('state--landing')), true);
     assert.deepEqual(pageErrors, []);
     await page.close();
   });

@@ -259,13 +259,16 @@ setupDragAndDrop(validateAndUpload);
 setupFileInput(validateAndUpload);
 
 // Allow receiving traces over postMessage
+const handledPostMessageTypes = new Set(['PING', 'TRACE', 'UPLOADCOMPLETE-softnav']);
 window.addEventListener('message', async e => {
-  const msg = e.data.msg ?? e.data;
-  const data = e.data.data;
+  const msg = e.data?.msg ?? e.data;
+  const data = e.data?.data;
 
-  // ignore react-devtools being chatty. Do i need to do this for other framework devtools?
-  const skipLogging = e.data?.source?.includes('devtools');
-  !skipLogging && console.log('postMessage received', msg, data && Object.keys(data).length ? 'with data' : '');
+  // Browser extensions (e.g. React/Angular DevTools) post unrelated traffic.
+  // Only log messages that trace.cafe handles.
+  if (handledPostMessageTypes.has(msg)) {
+    console.log('postMessage received', msg, data && Object.keys(data).length ? 'with data' : '');
+  }
 
   switch (msg) {
     case 'PING':

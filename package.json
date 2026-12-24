@@ -16,7 +16,7 @@
     "predeploy": "pnpm run build && pnpm test",
     "test-deployment": "node scripts/test-deployment.js",
     "bump": "./scripts/bump-local-version.sh",
-    "test": "node scripts/test-no-upload.js"
+    "test": "node scripts/test-no-upload.js && node scripts/test-console-logging.js"
   },
   "keywords": [],
   "author": "",

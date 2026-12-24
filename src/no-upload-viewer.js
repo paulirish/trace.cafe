@@ -6,13 +6,67 @@ import {createProgressDialog} from './progress-dialog.js';
 
 const devtoolsBaseUrl = `/devtools_front_end/trace_app.html?panel=timeline`;
 
-const iframeReady = new Promise(resolve => {
-  window.addEventListener('message', e => {
-    if (e.data.type === 'REHYDRATING_IFRAME_READY') {
-      resolve(void 0);
-    }
+let displayLoadSeq = 0;
+/** @type {AbortController | null} */
+let activeLoadAbort = null;
+
+function closeProgressDialogs() {
+  for (const el of document.querySelectorAll('dialog#progress-dialog')) {
+    const dialog = /** @type {HTMLDialogElement} */ (el);
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  }
+}
+
+/**
+ * Wait for the DevTools iframe to both finish loading and signal REHYDRATING_IFRAME_READY.
+ * Resolves to false if aborted by a newer displayTrace() call.
+ * @param {HTMLIFrameElement} iframe
+ * @param {AbortSignal} signal
+ * @returns {Promise<boolean>}
+ */
+function loadDevToolsIframe(iframe, signal) {
+  return new Promise(resolve => {
+    let loaded = false;
+    let ready = false;
+
+    const cleanup = () => {
+      iframe.removeEventListener('load', onLoad);
+      window.removeEventListener('message', onMessage);
+      signal.removeEventListener('abort', onAbort);
+    };
+
+    const maybeDone = () => {
+      if (loaded && ready) {
+        cleanup();
+        resolve(true);
+      }
+    };
+
+    const onLoad = () => {
+      loaded = true;
+      maybeDone();
+    };
+
+    /** @param {MessageEvent} e */
+    const onMessage = e => {
+      if (e.source === iframe.contentWindow && e.data && typeof e.data === 'object' && e.data.type === 'REHYDRATING_IFRAME_READY') {
+        ready = true;
+        maybeDone();
+      }
+    };
+
+    const onAbort = () => {
+      cleanup();
+      resolve(false);
+    };
+
+    iframe.addEventListener('load', onLoad);
+    window.addEventListener('message', onMessage);
+    signal.addEventListener('abort', onAbort, {once: true});
+    iframe.src = `${devtoolsBaseUrl}`;
   });
-});
+}
 
 /**
  * Attach a saved DevTools breadcrumb so the trace opens zoomed onto the target window
@@ -60,8 +114,22 @@ function attachInitialBreadcrumb(trace, windowMs) {
 /**
  * @param {string | ArrayBuffer | Blob | Record<string, any>} traceInput
  * @param {{zoomWindowMs?: {startMs: number, endMs: number}}} [options]
+ * @returns {Promise<boolean>}
  */
 export async function displayTrace(traceInput, options) {
+  if (traceInput == null) {
+    console.warn('Ignoring empty trace input');
+    return false;
+  }
+
+  // Cancel any in-flight load and ensure only one progress dialog exists at a time.
+  const loadId = ++displayLoadSeq;
+  activeLoadAbort?.abort();
+  const controller = new AbortController();
+  activeLoadAbort = controller;
+  closeProgressDialogs();
+
+  const previousClassName = document.documentElement.className || 'state--landing';
   document.documentElement.className = 'state--viewing';
 
   // Create and show the progress dialog
@@ -69,51 +137,77 @@ export async function displayTrace(traceInput, options) {
   document.body.appendChild(dialog);
   dialog.showModal();
 
-  if (traceInput instanceof Blob) {
-    traceInput = await traceInput.arrayBuffer();
-  }
-  if (traceInput instanceof ArrayBuffer) {
-    traceInput = await arrayBufferToString(traceInput);
-  }
-
-  let parsed = typeof traceInput === 'string' ? JSON.parse(traceInput) : traceInput;
-  if (Array.isArray(parsed.entries)) {
-    console.log('Received fieldtrace: ', parsed);
-    const mainUrl = parsed.entries.filter(/** @param {{entryType?: string, name?: string}} e */ e => e.entryType === 'navigation')?.at(-1)?.name;
-    const origin = URL.parse(mainUrl)?.origin?.replace('https://', '').replace('http://', '').replace('www.', '');
-    if (origin) {
-      document.title = `${origin} | fieldtrace`;
+  try {
+    if (traceInput instanceof Blob) {
+      traceInput = await traceInput.arrayBuffer();
+      if (loadId !== displayLoadSeq) return false;
     }
-    // It's a fieldtrace. Convert!
-    console.log('Dynamically importing fieldtrace-convert.js...');
-    // @ts-expect-error - fieldtrace-convert.js is compiled and copied to dist/ at build time
-    const {toTrace} = await import('./fieldtrace-convert.js');
-    parsed = toTrace(parsed);
-    console.log('Converted to trace format', parsed);
-  } else {
-    console.log('Already in trace format:', parsed);
+    if (traceInput instanceof ArrayBuffer) {
+      traceInput = await arrayBufferToString(traceInput);
+      if (loadId !== displayLoadSeq) return false;
+    }
+
+    let parsed = typeof traceInput === 'string' ? JSON.parse(traceInput) : traceInput;
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Trace input must be a JSON object or array');
+    }
+
+    if (Array.isArray(parsed.entries)) {
+      console.log('Received fieldtrace: ', parsed);
+      const mainUrl = parsed.entries.filter(/** @param {{entryType?: string, name?: string} | null} e */ e => e?.entryType === 'navigation')?.at(-1)?.name;
+      const origin = mainUrl ? URL.parse(mainUrl)?.origin?.replace('https://', '').replace('http://', '').replace('www.', '') : undefined;
+      if (origin) {
+        document.title = `${origin} | fieldtrace`;
+      }
+      // It's a fieldtrace. Convert!
+      console.log('Dynamically importing fieldtrace-convert.js...');
+      // @ts-expect-error - fieldtrace-convert.js is compiled and copied to dist/ at build time
+      const {toTrace} = await import('./fieldtrace-convert.js');
+      if (loadId !== displayLoadSeq) return false;
+      parsed = toTrace(parsed);
+      console.log('Converted to trace format', parsed);
+    } else {
+      console.log('Already in trace format:', parsed);
+    }
+    if (options?.zoomWindowMs) {
+      attachInitialBreadcrumb(parsed, options.zoomWindowMs);
+    }
+    const traceJson = JSON.stringify(parsed);
+
+    const iframe = $('iframe#ifr-dt');
+    const iframeLoaded = await loadDevToolsIframe(iframe, controller.signal);
+    if (!iframeLoaded || loadId !== displayLoadSeq) return false;
+
+    // just a lil bit more.
+    await new Promise(resolve => {
+      const timer = setTimeout(resolve, 500);
+      controller.signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        resolve(void 0);
+      }, {once: true});
+    });
+    if (loadId !== displayLoadSeq) return false;
+
+    // Close and remove the progress dialog
+    if (dialog.open) dialog.close();
+    dialog.remove();
+
+    // Thanks Sam! https://crrev.com/c/7076796 "Add targetOrigin parameter to postMessage in RehydratingConnection (7076796)"
+    iframe.contentWindow?.postMessage({type: 'REHYDRATING_TRACE_FILE', traceJson}, '*');
+    return true;
+  } catch (err) {
+    if (loadId === displayLoadSeq) {
+      document.documentElement.className = previousClassName;
+      console.warn('Failed to display trace:', err);
+    }
+    return false;
+  } finally {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    if (activeLoadAbort === controller) {
+      activeLoadAbort = null;
+    }
   }
-  if (options?.zoomWindowMs) {
-    attachInitialBreadcrumb(parsed, options.zoomWindowMs);
-  }
-  const traceJson = JSON.stringify(parsed);
-
-  const iframe = $('iframe#ifr-dt');
-  iframe.src = `${devtoolsBaseUrl}`;
-
-  await new Promise(resolve => {
-    iframe.onload = resolve;
-  });
-  await iframeReady;
-  // just a lil bit more.
-  await new Promise(resolve => setTimeout(resolve, 500));
-
-  // Close and remove the progress dialog
-  dialog.close();
-  dialog.remove();
-
-  // Thanks Sam! https://crrev.com/c/7076796 "Add targetOrigin parameter to postMessage in RehydratingConnection (7076796)"
-  iframe.contentWindow?.postMessage({type: 'REHYDRATING_TRACE_FILE', traceJson}, '*');
 }
 
 async function readParams() {
@@ -121,7 +215,13 @@ async function readParams() {
   const fieldTrace = url?.searchParams.get('fieldtrace');
   if (!fieldTrace) return;
 
-  await fetch(fieldTrace).then(r => r.arrayBuffer()).then(displayTrace);
+  try {
+    const res = await fetch(fieldTrace);
+    if (!res.ok) throw new Error(`Failed to fetch fieldtrace (${res.status})`);
+    await displayTrace(await res.arrayBuffer());
+  } catch (err) {
+    console.warn('Failed to load fieldtrace param:', err);
+  }
 }
 
 /**
@@ -130,7 +230,8 @@ async function readParams() {
 async function handleFile(fileList) {
   if (!fileList || fileList.length === 0) return;
   if (fileList.length !== 1) {
-    throw console.error('Can only upload 1 trace at a time');
+    console.warn('Can only open 1 trace at a time');
+    return;
   }
   await displayTrace(fileList[0]);
 }
@@ -156,7 +257,7 @@ export function initNoUploadViewer(homePath = location.pathname) {
     if (!pastedText) return;
     if (!(pastedText.startsWith('[') || pastedText.startsWith('{'))) return;
 
-    displayTrace(pastedText);
+    await displayTrace(pastedText);
   });
 
   // If anyone opens trace.cafe as a popup or iframe, inform them
@@ -169,18 +270,25 @@ export function initNoUploadViewer(homePath = location.pathname) {
 
   // Allow receiving traces over postMessage
   window.addEventListener('message', async e => {
-    const msg = e.data.msg ?? e.data;
-    const data = e.data.data;
-    console.log('postMessage received', msg, data && Object.keys(data).length ? 'with data' : '');
+    if (e.data == null) return;
+    const isObj = typeof e.data === 'object';
+    const msg = isObj ? (e.data.msg ?? e.data) : e.data;
+    const data = isObj ? e.data.data : undefined;
+    const hasData = typeof data === 'string'
+      ? data.length > 0
+      : Boolean(data && typeof data === 'object' && Object.keys(data).length);
+    console.log('postMessage received', msg, hasData ? 'with data' : '');
 
+    const targetOrigin = e.origin && e.origin !== 'null' ? e.origin : '*';
     switch (msg) {
       case 'PING':
-        e.source?.postMessage('PONG', {targetOrigin: e.origin});
+        e.source?.postMessage('PONG', {targetOrigin});
         break;
       case 'VIEW':
       case 'TRACE':
-        await displayTrace(data);
-        e.source?.postMessage({msg: 'UPLOADCOMPLETE'}, {targetOrigin: e.origin});
+        if (await displayTrace(data)) {
+          e.source?.postMessage({msg: 'UPLOADCOMPLETE'}, {targetOrigin});
+        }
         break;
       case 'UPLOADCOMPLETE-softnav':
         console.log('Trace sent to softnav viewer!');

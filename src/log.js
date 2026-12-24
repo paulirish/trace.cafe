@@ -1,9 +1,33 @@
 
+export const MAX_LOG_LINES = 500;
+
 export function hijackConsole(){
   const textarea = $('textarea');
   const consoleEl = $('.console');
+  const details = textarea.closest('details');
   const detailsSummaryItem = $('details summary span');
-  let count = 0;
+  /** @type {string[]} */
+  const logLines = [];
+  let latestLogText = '';
+  let updateScheduled = false;
+
+  const render = () => {
+    updateScheduled = false;
+    detailsSummaryItem.textContent = latestLogText;
+    if (details && !details.open) return;
+    textarea.textContent = logLines.join('\n');
+    textarea.scrollTop = textarea.scrollHeight;
+  };
+
+  const scheduleRender = () => {
+    if (updateScheduled) return;
+    updateScheduled = true;
+    requestAnimationFrame(render);
+  };
+
+  details?.addEventListener('toggle', () => {
+    if (details.open) scheduleRender();
+  });
 
   const origConsole = globalThis.console;
   for (const method of 'log warn error'.split(' ')) {
@@ -14,10 +38,10 @@ export function hijackConsole(){
         }).join('\t');
         const logLine = `[${method.padStart(5)}] ${logText}`;
         consoleEl.classList.add('populated');
-        textarea.textContent += `${count++ ? '\n' : ''}${logLine}`;
-        textarea.scrollTop = textarea.scrollHeight;
-
-        detailsSummaryItem.textContent = `${logText}`
+        logLines.push(logLine);
+        if (logLines.length > MAX_LOG_LINES) logLines.shift();
+        latestLogText = logText;
+        scheduleRender();
         return target(...argumentsList);
       }
     };
